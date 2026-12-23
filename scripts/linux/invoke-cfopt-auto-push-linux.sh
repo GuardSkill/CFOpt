@@ -52,7 +52,7 @@ DOMAIN_CANDIDATE_URL="${DOMAIN_CANDIDATE_URL:-https://raw.githubusercontent.com/
 DOMAIN_CANDIDATE_TOP_PER_COUNTRY="${DOMAIN_CANDIDATE_TOP_PER_COUNTRY:-5}"
 DOMAIN_CANDIDATE_TIMEOUT="${DOMAIN_CANDIDATE_TIMEOUT:-1.5}"
 DOMAIN_CANDIDATE_CONCURRENCY="${DOMAIN_CANDIDATE_CONCURRENCY:-32}"
-DOMAIN_CANDIDATE_ATTEMPTS="${DOMAIN_CANDIDATE_ATTEMPTS:-3}"
+DOMAIN_CANDIDATE_ATTEMPTS="${DOMAIN_CANDIDATE_ATTEMPTS:-$CFST_LATENCY_TEST_COUNT}"
 FOCUS_COUNTRIES_CSV="${FOCUS_COUNTRIES_CSV:-SG,HK,TW,JP,KR,US,DE,GB}"
 TEST_LOCATION_NAME="${TEST_LOCATION_NAME:-}"
 ENABLE_CFBESTIP="${ENABLE_CFBESTIP:-1}"
@@ -98,8 +98,13 @@ PROXYIP_BEST_TARGET_PATH="${PROXYIP_BEST_TARGET_PATH:-proxyip-best.txt}"
 PROXYIP_BEST_COUNTRIES="${PROXYIP_BEST_COUNTRIES:-IE,AT,AU,KR,HK,TW,SG,JP,US,DE,GB}"
 PROXYIP_BEST_LIMIT="${PROXYIP_BEST_LIMIT:-10}"
 PROXYIP_BEST_COUNTRY_LIMITS="${PROXYIP_BEST_COUNTRY_LIMITS:-HK=50}"
-PROXYIP_BEST_TIMEOUT="${PROXYIP_BEST_TIMEOUT:-0.75}"
-PROXYIP_BEST_WORKERS="${PROXYIP_BEST_WORKERS:-64}"
+PROXYIP_BEST_TIMEOUT="${PROXYIP_BEST_TIMEOUT:-3}"
+PROXYIP_BEST_WORKERS="${PROXYIP_BEST_WORKERS:-32}"
+PROXYIP_BEST_CHECKER_URL="${PROXYIP_BEST_CHECKER_URL:-https://api.090227.xyz/check}"
+PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO="${PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO:-0.5}"
+PROXYIP_BEST_FALLBACK_SOURCE="${PROXYIP_BEST_FALLBACK_SOURCE:-$ROOT_DIR/proxyip-best.txt}"
+PROXYIP_BEST_PREFILTER_TIMEOUT="${PROXYIP_BEST_PREFILTER_TIMEOUT:-0.75}"
+PROXYIP_BEST_PREFILTER_MULTIPLIER="${PROXYIP_BEST_PREFILTER_MULTIPLIER:-5}"
 PROXYIP_BEST_SCRIPT="${PROXYIP_BEST_SCRIPT:-$ROOT_DIR/scripts/generate_proxyip_best.py}"
 DISABLE_PROXYIP_BEST="${DISABLE_PROXYIP_BEST:-0}"
 
@@ -1160,7 +1165,7 @@ filter_csv() {
   local tmp_csv="$CSV_PATH.filtered" filter_status=0
   rm -f "$COUNTRY_SPEED_STATS_PATH"
   [[ -s "$PREVIOUS_NODE_KEYS_PATH" ]] || printf '__none__\n' > "$PREVIOUS_NODE_KEYS_PATH"
-  awk -F',' -v max_latency="$MAX_LATENCY_MS" -v min_received="$MIN_RECEIVED" -v min_speed_mbps="$MIN_SPEED_MBPS" -v max_per_city="$MAX_PER_CITY" -v min_nodes_per_country="$MIN_NODES_PER_COUNTRY" -v test_location_name="$TEST_LOCATION_NAME" -v rolling_replace_fraction="$ROLLING_REPLACE_FRACTION" -v country_speed_floors="$COUNTRY_MIN_SPEED_MB_PER_SEC_NORMALIZED" -v country_speed_stats_path="$COUNTRY_SPEED_STATS_PATH" '
+  awk -F',' -v max_latency="$MAX_LATENCY_MS" -v nearby_max_latency="${CFOPT_NEARBY_MAX_LATENCY_MS:-0}" -v min_received="$MIN_RECEIVED" -v min_speed_mbps="$MIN_SPEED_MBPS" -v max_per_city="$MAX_PER_CITY" -v min_nodes_per_country="$MIN_NODES_PER_COUNTRY" -v test_location_name="$TEST_LOCATION_NAME" -v rolling_replace_fraction="$ROLLING_REPLACE_FRACTION" -v country_speed_floors="$COUNTRY_MIN_SPEED_MB_PER_SEC_NORMALIZED" -v country_speed_stats_path="$COUNTRY_SPEED_STATS_PATH" '
     function colo_country(c) {
       if (c ~ /^(NRT|KIX|FUK|OKA)$/) return "JP"; if (c=="SIN") return "SG"; if (c=="HKG") return "HK"; if (c=="ICN") return "KR"
       if (c ~ /^(TPE|KHH)$/) return "TW"; if (c ~ /^(MNL|CEB)$/) return "PH"; if (c ~ /^(SGN|HAN)$/) return "VN"; if (c ~ /^(KUL|PEN)$/) return "MY"
@@ -1207,7 +1212,7 @@ filter_csv() {
       if (actual_country != "") city = actual_country
       if (source ~ /^generic-/ && actual_country == "") { removed++; next }
       speed_mbps = speed * 8
-      if (received >= min_received && loss < 1 && latency <= max_latency) {
+      if (received >= min_received && loss == 0 && latency <= max_latency) {
         remark = sprintf("%s [%.0fms %.2fMbps]", city, latency, speed_mbps)
         row = sprintf("%s,%s,%s,%s,true,%s,%s,%s,%s,%s,%s", ip, port, datacenter, remark, sent, received, loss, latency, speed, source)
         key = ip "|" port "|" city
@@ -1253,6 +1258,9 @@ filter_csv() {
             country_passed[city]++
           }
         }
+        # HK/JP target is preferred. Keep the zero-loss, latency-ranked minimum-count
+        # fallback when peak congestion leaves too few entries within the target.
+        if (nearby_max_latency > 0 && (city == "HK" || city == "JP") && parts[3] + 0 > nearby_max_latency) speed_ok = 0
         accepted[++accepted_count] = sprintf("%s\t%020.6f\t%020.6f\t%d\t%d\t%d\t%s", city, parts[3] + 0, parts[2] + 0, parts[4] + 0, protected, speed_ok, parts[6])
       }
       if (accepted_count < 1) exit 2
@@ -1383,7 +1391,7 @@ filter_csv() {
   mv "$tmp_csv" "$CSV_PATH"
   local kept
   kept=$(( $(wc -l < "$CSV_PATH") - 1 ))
-  log "Merged and filtered CSV rows across ports. Kept $kept. Top $MAX_PER_CITY per city/group, minimum $MIN_NODES_PER_COUNTRY when enough latency-qualified candidates exist. Rules: received >= $MIN_RECEIVED, loss < 1, latency <= $MAX_LATENCY_MS ms; speed policy may be bypassed only for minimum-count fallback."
+  log "Merged and filtered CSV rows across ports. Kept $kept. Top $MAX_PER_CITY per city/group, minimum $MIN_NODES_PER_COUNTRY when enough latency-qualified candidates exist. Rules: received >= $MIN_RECEIVED, loss = 0, latency <= $MAX_LATENCY_MS ms, HK/JP preferred latency ${CFOPT_NEARBY_MAX_LATENCY_MS:-0} ms (0 = disabled); speed policy may be bypassed only for minimum-count fallback."
 }
 
 publish_file_to_github() {
@@ -1543,7 +1551,12 @@ generate_proxyip_best() {
     --limit "$PROXYIP_BEST_LIMIT" \
     --country-limits "$PROXYIP_BEST_COUNTRY_LIMITS" \
     --timeout "$PROXYIP_BEST_TIMEOUT" \
-    --workers "$PROXYIP_BEST_WORKERS"; then
+    --workers "$PROXYIP_BEST_WORKERS" \
+    --checker-url "$PROXYIP_BEST_CHECKER_URL" \
+    --checker-min-response-ratio "$PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO" \
+    --fallback-source "$PROXYIP_BEST_FALLBACK_SOURCE" \
+    --prefilter-timeout "$PROXYIP_BEST_PREFILTER_TIMEOUT" \
+    --prefilter-multiplier "$PROXYIP_BEST_PREFILTER_MULTIPLIER"; then
     log "WARN: proxyip-best generation failed."
     return 0
   fi

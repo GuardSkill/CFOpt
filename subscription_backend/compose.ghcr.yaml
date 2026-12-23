@@ -8,7 +8,7 @@ services:
       - path: ./data/outbound.env
         required: false
     ports:
-      - "${CFOPT_BIND_ADDRESS:-192.168.0.122}:${CFOPT_HOST_PORT:-19090}:8787"
+      - "${CFOPT_BIND_ADDRESS:-0.0.0.0}:${CFOPT_HOST_PORT:-19090}:8787"
     volumes:
       - ./data:/data:rw
     read_only: true

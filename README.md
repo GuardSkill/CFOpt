@@ -32,11 +32,20 @@ GITHUB_TOKEN_CFOPT="你的 GitHub token" FORCE=1 TARGET_PATH=CMCC_BJ.csv ./scrip
 
 ### 输出文件
 
+
+### 通用测速配置
+
+Linux 与 Windows 均可指定仓库、分支、CSV 目标文件、地区、端口与测试参数。域名采样默认跟随 CFST 延迟采样次数，发布筛选要求零丢包。成都电信 OpenWrt 示例默认北京时间 19:00、四次采样、HK/JP 优先 ≤180 ms、地区域名和 IP 候选扩展；不足时保留零丢包的最低数量备用节点。
+
+OpenWrt 可在本地 `/etc/cfopt/runner.env` 配置 `CFOPT_EXPECTED_CITY`、`CFOPT_EXPECTED_ISP`、`CFOPT_EXPECTED_ASN`、`CFOPT_TARGET_PATH`、`CFOPT_TEST_LOCATION`、`CFOPT_NETNS`、`CFOPT_NETNS_ADDRESS`、`CFOPT_DIRECT_GATEWAY`、`CFOPT_GENERIC_REGIONAL`、`CFOPT_NEARBY_MAX_LATENCY_MS` 与 `CFOPT_LATENCY_ATTEMPTS`，按部署网络和测速偏好调整。GitHub Token 独立保存在本地文件中。Windows 可通过 `-NearbyPreferredLatencyMs` 设置 HK/JP 优先延迟，或通过环境变量 `CFOPT_GENERIC_REGIONAL=1` 启用区域候选。
+
 - `CTC_CD.csv`：Windows / 成都电信测速输出。
 - `CMCC_CD.csv`：Windows / 成都移动测速输出。
 - `CMCC_SC.csv`：四川移动配置，首个测点为德阳；待该测点首次成功发布后生成。
 - `CMCC_BJ.csv`：Linux / 北京移动（UCloud 地址段、CMCC 出口）测速输出。
-- `proxyip-best.txt`：每日从 `https://zip.cm.edu.kg/all.txt` 拉取，完成 TLS/HTTP 可用性验证后按响应延迟筛选出的 ProxyIP，默认每国 Top 10，HK 默认 Top 50，供 Edge Tunnel 订阅生成阶段继续筛选使用。
+- `proxyip-best.txt`：每日从 `https://zip.cm.edu.kg/all.txt` 拉取，先在 runner 做 TCP 粗筛，再通过 [`CF-Workers-CheckProxyIP`](https://github.com/cmliu/CF-Workers-CheckProxyIP) 的 Worker 检测接口分别访问 IPv4/IPv6 出口探针；只有 HTTP 200、JSON 含有效出口 IP 的候选才会按 Worker 侧连接延迟入选。默认每国 Top 10，HK 默认 Top 50，供 Edge Tunnel 订阅生成阶段继续筛选使用。
+
+ProxyIP 检测默认使用 `https://api.090227.xyz/check`，单阶段超时 3 秒、32 并发，并把每个输出名额的 TCP 延迟前 5 倍候选送到 Worker 精测。每个国家至少 50% 的请求必须返回兼容 JSON，否则视为检测服务不可用并保留仓库中该国家上一次发布的列表；回退列表不完整时生成失败且不替换现有输出。Linux 可用 `PROXYIP_BEST_CHECKER_URL`、`PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO`、`PROXYIP_BEST_FALLBACK_SOURCE`、`PROXYIP_BEST_TIMEOUT`、`PROXYIP_BEST_WORKERS`、`PROXYIP_BEST_PREFILTER_TIMEOUT`、`PROXYIP_BEST_PREFILTER_MULTIPLIER` 覆盖；Windows 对应匹配的 `ProxyipBest...` 参数。可把 checker URL 指向自行部署的兼容 `/check` 服务。
 - `CFOpt_Subconverter.ini`：Subconverter 配置。
 - `CFOpt_Subconverter_lite.ini`：精简版 Subconverter 配置。
 - `CFOpt_Subconverter_lite_cmliussss.ini`：面向 CMLiussss / `asdlokj1qpi233/subconverter` 后端的精简配置，`ruleset=` 数量控制在默认上限 64 以下。
@@ -359,7 +368,9 @@ See [Self-hosted runner deployment](docs/runner-deployment.md) for registration,
 - `CTC_CD.csv`: Windows / Chengdu China Telecom output.
 - `CMCC_CD.csv`: Windows / Chengdu China Mobile output.
 - `CMCC_BJ.csv`: Linux / Beijing China Mobile output (UCloud address space announced through CMCC).
-- `proxyip-best.txt`: daily ProxyIP list selected from `https://zip.cm.edu.kg/all.txt` after TLS/HTTP validation and ranked by response latency for Edge Tunnel subscription generation. Defaults to Top 10 per country, with HK expanded to Top 50 for downstream reachability filtering.
+- `proxyip-best.txt`: daily ProxyIP list selected from `https://zip.cm.edu.kg/all.txt`. A runner-side TCP prefilter is followed by [`CF-Workers-CheckProxyIP`](https://github.com/cmliu/CF-Workers-CheckProxyIP) Worker checks against IPv4 and IPv6 exit probes. Only HTTP 200 JSON responses containing a valid exit IP are ranked by Worker-side connection latency. Defaults to Top 10 per country, with HK expanded to Top 50 for downstream reachability filtering.
+
+ProxyIP checks default to `https://api.090227.xyz/check`, a 3-second per-stage timeout, 32 concurrent requests, and a Worker-check shortlist five times the requested output size. At least 50% of each country's requests must return compatible JSON; otherwise that country retains its previously published repository entries. An incomplete fallback aborts generation without replacing the existing output. Linux overrides include `PROXYIP_BEST_CHECKER_URL`, `PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO`, `PROXYIP_BEST_FALLBACK_SOURCE`, `PROXYIP_BEST_TIMEOUT`, `PROXYIP_BEST_WORKERS`, `PROXYIP_BEST_PREFILTER_TIMEOUT`, and `PROXYIP_BEST_PREFILTER_MULTIPLIER`; Windows uses matching `ProxyipBest...` parameters. The checker URL may point to a self-hosted compatible `/check` service.
 - `CFOpt_Subconverter.ini`: Subconverter config.
 - `CFOpt_Subconverter_lite.ini`: lite Subconverter config.
 - `CFOpt_Subconverter_lite_cmliussss.ini`: lite config for CMLiussss / `asdlokj1qpi233/subconverter` backends, keeping `ruleset=` entries under the default limit of 64.

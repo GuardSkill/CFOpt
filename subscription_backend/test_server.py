@@ -238,24 +238,82 @@ class BuilderTests(unittest.TestCase):
 
     def test_custom_endpoint_selection_fast_then_latency_fallback(self):
         header = 'IP地址,端口,城市,TLS,平均延迟,下载速度(MB/s)\n'
-        rows = []
-        for region in server.CUSTOM_REGIONS:
-            if region == 'KR':
-                rows += [f'1.1.1.1,443,{region} [x],true,10,9',
-                         f'1.0.0.1,8443,{region} [x],true,20,8',
-                         f'8.8.8.8,2053,{region} [x],true,30,20']
-            else:
-                rows += [f'1.1.1.1,443,{region} [x],true,30,11',
-                         f'1.0.0.1,8443,{region} [x],true,10,12',
-                         f'8.8.8.8,2053,{region} [x],true,5,9']
+        rows = ['1.1.1.1,443,JP,true,30,11', '1.1.1.1,443,JP,true,22,11',
+                'bad,443,JP,true,1,100', '127.0.0.1,443,KR,true,1,200',
+                '1.0.0.1,8443,HK,true,10,12', '8.8.8.8,2053,KR,true,5,9']
         settings = {'sources': [{'name': 'test', 'url': 'https://csv.example/a'}],
-                    'speed_threshold': 10, 'per_region': 2}
-        with patch.object(server, 'fetch', return_value=(header + '\n'.join(rows)).encode()):
-            selected, failed = server.select_custom_endpoints(settings)
+                    'speed_threshold': 10}
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)), patch.object(server, 'fetch', return_value=(header + '\n'.join(rows)).encode()):
+            selected, failed = server.custom_candidates(settings)
         self.assertEqual(failed, [])
-        self.assertEqual([x['latency'] for x in selected['JP']], [10, 30])
-        # Only one KR row exceeds 10 MB/s, so it falls back to the two lowest-ping rows.
-        self.assertEqual([x['latency'] for x in selected['KR']], [10, 20])
+        self.assertEqual([x['latency'] for x in selected], [10, 22, 5])
+
+    def test_probe_prefers_stable_success_and_limits_count(self):
+        rows = [dict(speed=20, port=i) for i in range(14)]
+        times = [[0,0], [10,0], [30,400], [160,160]] + [[500,500]] * 10
+        ranked = server.rank_samples(rows, times)
+        self.assertEqual(len(ranked), 10)
+        self.assertEqual([r['port'] for r in ranked[:2]], [3,2])
+        self.assertTrue(all(r['misses'] == 0 for r in ranked))
+
+    def test_independent_rankings_and_failed_refresh(self):
+        a, b = dict(name='a'), dict(name='b')
+        settings = dict(sources=[], speed_threshold=10, nodes=[a, b])
+        rows = [dict(server='1.1.1.1', port=i) for i in range(10)]
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)), patch.object(
+                server, 'custom_candidates', return_value=(rows, [])), patch.object(
+                server, 'measure_entries', side_effect=[rows, rows[::-1], [], rows]) as probe, patch.object(server, 'public_custom_candidates', return_value=([], [])):
+            self.assertTrue(server.refresh_rankings(settings))
+            first = server.read_rankings()
+            key_a, key_b = (server.ranking_key(settings, n) for n in (a, b))
+            self.assertEqual(first[key_a]['entries'][0]['port'], 0)
+            self.assertEqual(first[key_b]['entries'][0]['port'], 9)
+            self.assertFalse(server.refresh_rankings(settings))
+            latest = server.read_rankings()
+            self.assertEqual(latest[key_a], first[key_a])
+            self.assertEqual(latest[key_b]['entries'][0]['port'], 0)
+            self.assertEqual(probe.call_count, 4)
+
+    def test_probe_control_is_separate_from_config_save(self):
+        c = dict(subscription_token='test', admin_password='test', sources=[])
+        with patch.dict(server.os.environ, {'CFOPT_PROBE_BIN': '/test'}):
+            page = server.custom_admin_page(c)
+        self.assertEqual(page.count('<form '), 2)
+        self.assertEqual(page.count('name="csrf_token"'), 2)
+        self.assertIn('value="probe"', page)
+        self.assertIn('value="custom"', page)
+
+    def test_filter_slow_entries_keeps_regions_and_numbering(self):
+        speeds = [('a','JP',v) for v in [0,1,3,2,0.2]] + [('b','JP',0), ('a','HK',0)]
+        self.assertEqual(server.filter_slow_entries(list(range(7)), speeds, 1), [1,2,3,5,6])
+
+    def test_csv_cache_is_bounded_and_source_specific(self):
+        data = 'IP地址,端口,TLS\n1.1.1.1,443,true\n'.encode()
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)):
+            with patch.object(server, 'fetch', return_value=data):
+                rows, stale = server.csv_rows('a')
+                self.assertFalse(stale)
+            with patch.object(server, 'fetch', side_effect=OSError):
+                self.assertEqual(server.csv_rows('a'), (rows, True))
+                with self.assertRaises(OSError):
+                    server.csv_rows('b')
+                with patch.object(time, 'time', return_value=time.time() + 7300), self.assertRaises(OSError):
+                    server.csv_rows('a')
+
+    def test_channel_names(self):
+        self.assertEqual(server.channel_label('edge-jp'), '🇯🇵JP · edge')
+        self.assertEqual(server.channel_label('west-Honduras[HN]'), '🇭🇳HN · west')
+
+    def test_explicit_exit_country_and_display_name_preserve_existing_ranking(self):
+        old = {'name': 'west-Honduras[HN]', 'uuid': '00000000-0000-4000-8000-000000000000',
+               'servername': 'node.example.com', 'path': '/ws', 'enabled': True}
+        new = dict(old, display_name='west', exit_country='HN')
+        settings = dict(sources=[], speed_threshold=10)
+        self.assertEqual(server.channel_label(new), server.channel_label(old))
+        self.assertEqual(server.ranking_key(settings, old), server.ranking_key(settings, new))
+        self.assertEqual(server.channel_label(dict(new, exit_country='JP')), '🇯🇵JP · west')
+        self.assertEqual(server.custom_proxy(dict(new, ws_host='ws.example.com'),
+                         {'server': '1.1.1.1', 'port': 443}, 'test')['ws-opts']['headers']['Host'], 'ws.example.com')
 
     def test_custom_build_uses_stable_names_and_manual_groups(self):
         c = {'rule_template_url': 'https://rules.example/config.ini',
@@ -265,22 +323,36 @@ class BuilderTests(unittest.TestCase):
                  'sources': [{'name': 'test', 'url': 'https://csv.example/a'}],
                  'nodes': [{'name': 'CF-CDN-本地优选', 'uuid': '00000000-0000-4000-8000-000000000000',
                             'servername': 'node.example.com', 'path': '/test-only', 'enabled': True}]}}
-        selected = {region: [{'server': f'1.1.1.{i + 1}', 'port': 2087, 'latency': i + 1,
-                              'speed': 20, 'source': 'test'} for i in range(2)]
-                    for region in server.CUSTOM_REGIONS}
+        selected = [{'server': f'1.1.1.{i + 1}', 'port': 2087, 'latency': i + 1,
+                              'speed': 20, 'source': 'test'} for i in range(10)]
         routing = ([{'name': 'Proxy', 'type': 'select', 'proxies': []},
                     {'name': 'Direct', 'type': 'select', 'proxies': []}],
                    ['DOMAIN-SUFFIX,example.com,Proxy', 'MATCH,Proxy'], False)
         with tempfile.TemporaryDirectory() as directory, patch.object(server, 'ROOT', Path(directory)), \
-                patch.object(server, 'select_custom_endpoints', return_value=(selected, [])), \
+                patch.object(server, 'custom_candidates', return_value=(selected, [])), \
                 patch.object(server, 'custom_routing', return_value=routing):
             (Path(directory) / 'template.json').write_text('{}')
             result, status = server.build_custom(c)
         self.assertEqual(len(result['proxies']), 10)
-        self.assertEqual(result['proxies'][0]['name'], 'CF-CDN-本地优选 · 🇯🇵 JP 优选 1')
+        self.assertEqual(result['proxies'][0]['name'], 'CF-CDN-本地优选-00')
         self.assertNotIn('1.1.1.1', result['proxies'][0]['name'])
         self.assertEqual(result['proxies'][0]['ws-opts']['headers']['Host'], 'node.example.com')
         self.assertEqual(status['nodes'], 10)
+        settings = server.validate_custom_settings(c)
+        key = server.ranking_key(settings, settings['nodes'][0])
+        domains = [dict(server=f'edge{i}.example.com', port=443, latency=100, speed=1, source='test')
+                   for i in range(5)]
+        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'ROOT', Path(directory)), \
+                patch.object(server, 'custom_candidates', return_value=(selected, [])), \
+                patch.object(server, 'custom_routing', return_value=routing):
+            (Path(directory) / 'template.json').write_text('{}')
+            (Path(directory) / 'custom-domain-rankings.json').write_text(json.dumps({
+                key: {'timestamp': time.time(), 'entries': domains}}))
+            result, status = server.build_custom(c)
+        self.assertEqual(len(result['proxies']), 15)
+        self.assertEqual(result['proxies'][10]['name'], 'CF-CDN-本地优选-域名-00')
+        self.assertEqual(result['proxies'][14]['server'], 'edge4.example.com')
+        self.assertEqual(result['proxies'][14]['ws-opts']['headers']['Host'], 'node.example.com')
 
 
 class UsageCacheTests(unittest.TestCase):

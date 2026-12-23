@@ -99,7 +99,7 @@ def rank_channels(groups, run_latency, top):
                 loss = float(row[3])
             except ValueError:
                 continue
-            if received < 1 or loss >= 1 or latency < 0:
+            if received < 1 or loss != 0 or latency < 0:
                 continue
             colo_country = COLO_COUNTRY.get(row[6].strip().upper(), "")
             countries = {colo_country} if colo_country else {country for country in ips[row[0]] if len(country) == 2 and country.isalpha()}

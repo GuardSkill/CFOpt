@@ -828,7 +828,7 @@ PY
     || fail "Skipped empty TCP precheck work item should be logged"
 }
 
-test_proxyip_best_generator_ranks_candidates_by_http_latency() {
+test_proxyip_best_generator_ranks_candidates_by_worker_latency() {
   local tmp_dir source_txt output_txt ready_file cert_file key_file
   tmp_dir="$(mktemp -d)"
   source_txt="$tmp_dir/all.txt"
@@ -847,6 +847,9 @@ import ssl
 import sys
 import threading
 import time
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 ready, cert_file, key_file = sys.argv[1:]
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -869,6 +872,27 @@ def server(port, delay):
 
 threading.Thread(target=server, args=(19081, 0.001), daemon=True).start()
 threading.Thread(target=server, args=(19082, 0.05), daemon=True).start()
+
+class Checker(BaseHTTPRequestHandler):
+    def do_GET(self):
+        candidate = parse_qs(urlparse(self.path).query).get("proxyip", [""])[0]
+        latency = 12 if candidate.endswith(":19081") else 80
+        payload = {
+            "success": True,
+            "responseTime": latency,
+            "probe_results": {"ipv4": {"ok": True, "exit": {"ip": "198.51.100.20"}}},
+        }
+        body = json.dumps(payload).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 19084), Checker).serve_forever, daemon=True).start()
 open(ready, "w").close()
 while True:
     time.sleep(1)
@@ -890,7 +914,8 @@ TXT
     --countries SG \
     --limit 1 \
     --timeout 0.5 \
-    --workers 2
+    --workers 2 \
+    --checker-url http://127.0.0.1:19084/check
   kill "$server_pid" 2>/dev/null || true
 
   grep -q '^127\.0\.0\.1:19081#SG$' "$output_txt" || fail "proxyip best generator should keep the fastest SG proxyip"
@@ -909,13 +934,30 @@ test_proxyip_best_generator_rejects_tcp_only_candidates() {
   python3 - "$ready_file" <<'PY' &
 import socket
 import sys
+import threading
 import time
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ready = sys.argv[1]
 sock = socket.socket()
 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 sock.bind(("127.0.0.1", 19083))
 sock.listen()
+
+class Checker(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = json.dumps({"success": False, "responseTime": 1, "probe_results": {}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 19085), Checker).serve_forever, daemon=True).start()
 open(ready, "w").close()
 while True:
     conn, _ = sock.accept()
@@ -938,7 +980,8 @@ TXT
     --countries SG \
     --limit 1 \
     --timeout 0.5 \
-    --workers 2
+    --workers 2 \
+    --checker-url http://127.0.0.1:19085/check
   kill "$server_pid" 2>/dev/null || true
 
   [[ ! -s "$output_txt" ]] || fail "proxyip best generator should reject a TCP-only candidate"
@@ -1488,7 +1531,7 @@ test_adaptive_pool_helper_generates_multiport_candidates
 test_linux_publication_rejects_all_zero_speeds
 test_linux_probe_profile_and_publication_gate
 test_linux_tcp_precheck_caps_new_candidates_and_keeps_previous
-test_proxyip_best_generator_ranks_candidates_by_http_latency
+test_proxyip_best_generator_ranks_candidates_by_worker_latency
 test_proxyip_best_generator_rejects_tcp_only_candidates
 test_proxyip_best_generator_allows_country_specific_limits
 test_openwrt_runner_uses_isolated_direct_namespace

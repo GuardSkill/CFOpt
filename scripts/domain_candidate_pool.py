@@ -106,7 +106,7 @@ def probe_domain(host, port, timeout, attempts, retries, required_client_country
         "sent": max(1, attempts),
         "received": len(samples),
         "loss": (max(1, attempts) - len(samples)) / max(1, attempts),
-        "latency": min(samples),
+        "latency": round(sum(samples) / len(samples), 2),
     }
 
 
@@ -120,7 +120,7 @@ def choose_port(host, explicit_port, ports, rotation):
 def rank_domains(results, top_per_country, max_latency):
     grouped = defaultdict(list)
     for result in results:
-        if result and result["latency"] <= max_latency and result["loss"] < 1:
+        if result and result["latency"] <= max_latency and result["loss"] == 0:
             grouped[result["country"]].append(result)
     selected = []
     for country in sorted(grouped):

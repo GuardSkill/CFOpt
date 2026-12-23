@@ -24,6 +24,7 @@ class DomainCandidatePoolTests(unittest.TestCase):
             {"endpoint": "b.example", "port": 2053, "country": "SG", "latency": 10, "loss": 0},
             {"endpoint": "c.example", "port": 8443, "country": "SG", "latency": 20, "loss": 0},
             {"endpoint": "d.example", "port": 443, "country": "JP", "latency": 40, "loss": 0},
+            {"endpoint": "loss.example", "port": 443, "country": "JP", "latency": 1, "loss": 0.25},
         ]
         selected = pool.rank_domains(rows, 2, 420)
         self.assertEqual([(x["country"], x["endpoint"]) for x in selected], [("JP", "d.example"), ("SG", "b.example"), ("SG", "c.example")])

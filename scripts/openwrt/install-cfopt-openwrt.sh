@@ -4,8 +4,8 @@ set -eu
 SOURCE_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 BASE_DIR="${CFOPT_BASE_DIR:-/opt/cfopt}"
 TOKEN_FILE="${CFOPT_TOKEN_FILE:-/etc/cfopt/github-token}"
-# The router uses UTC. 20:20 UTC is 04:20 Asia/Shanghai on the next day.
-CRON_SCHEDULE="${CFOPT_CRON_SCHEDULE:-20 20 * * *}"
+# The router uses UTC. 11:00 UTC is 19:00 Asia/Shanghai.
+CRON_SCHEDULE="${CFOPT_CRON_SCHEDULE:-0 11 * * *}"
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "Run this installer as root." >&2
@@ -16,7 +16,15 @@ if [ -z "${GITHUB_TOKEN_CFOPT:-}" ] && [ ! -s "$TOKEN_FILE" ]; then
     exit 1
 fi
 
-apk add kmod-macvlan
+if command -v apk >/dev/null 2>&1; then
+    apk add kmod-macvlan
+elif command -v opkg >/dev/null 2>&1; then
+    opkg update
+    opkg install kmod-macvlan
+else
+    echo "Install kmod-macvlan using your router package manager." >&2
+    exit 1
+fi
 mkdir -p "$BASE_DIR/bin" /opt/cfopt-work /etc/cfopt /etc/netns/cfopt
 cp "$SOURCE_DIR/cfopt-resolv.conf" /etc/cfopt/resolv.conf
 cp "$SOURCE_DIR/cfopt-openwrt-run.sh" /usr/bin/cfopt-openwrt-run
@@ -34,7 +42,12 @@ if [ ! -x "$BASE_DIR/bin/cfst" ]; then
     curl --fail --location --retry 5 --retry-delay 3 --retry-all-errors \
         --output "$release_json" \
         https://api.github.com/repos/XIU2/CloudflareSpeedTest/releases/latest
-    asset_url="$(python3 - "$release_json" <<'PY'
+    case "$(uname -m)" in
+        x86_64) cfst_arch=amd64 ;;
+        aarch64) cfst_arch=arm64 ;;
+        *) echo "Unsupported automatic CFST architecture; install CFST at $BASE_DIR/bin/cfst." >&2; exit 1 ;;
+    esac
+    asset_url="$(python3 - "$release_json" "$cfst_arch" <<'PY'
 import json
 import sys
 
@@ -43,10 +56,10 @@ with open(sys.argv[1], encoding="utf-8") as handle:
 matches = [
     asset["browser_download_url"]
     for asset in release.get("assets", [])
-    if asset.get("name", "").endswith("linux_amd64.tar.gz")
+    if asset.get("name", "").endswith(f"linux_{sys.argv[2]}.tar.gz")
 ]
 if len(matches) != 1:
-    raise SystemExit(f"expected one linux_amd64 CFST asset, found {len(matches)}")
+    raise SystemExit(f"expected one matching Linux CFST asset, found {len(matches)}")
 print(matches[0])
 PY
 )"

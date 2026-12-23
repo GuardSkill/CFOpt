@@ -28,11 +28,11 @@ USAGE_RETRY_AFTER = {}
 USAGE_CACHE_SECONDS = 3600
 USAGE_RETRY_SECONDS = 300
 DEFAULT_RULE_URL = 'https://raw.githubusercontent.com/GuardSkill/CFOpt/main/CFOpt_Subconverter_lite_cmliussss.ini'
-DEFAULT_PUBLIC_URL = 'http://net.deepdns.dpdns.org'
+DEFAULT_PUBLIC_URL = 'http://localhost:19090'
+DEFAULT_DOMAIN_CANDIDATE_URL = 'https://raw.githubusercontent.com/cmliu/CF-Pages-BestCF/main/cf_domains.txt'
 DEFAULT_PROXYIP_URL = 'https://raw.githubusercontent.com/GuardSkill/CFOpt/main/proxyip-best.txt'
 CHAIN_ROUTES = {'DE': ['IE', 'AT'], 'GB': ['IE'], **{c: [c] for c in ('HK', 'JP', 'KR', 'SG', 'TW', 'US')}}
 FLAGS = {c: ''.join(chr(127397 + ord(x)) for x in c) for c in ('DE', 'GB', 'IE', 'AT', 'HK', 'JP', 'KR', 'SG', 'TW', 'US')}
-CUSTOM_REGIONS = ('JP', 'KR', 'HK', 'SG', 'TW')
 CLASSIC_GROUPS = [
     ('Proxy', 'all', 'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/icon/qure/color/Proxy.png'),
     ('OpenAI', 'proxy-direct-all', 'https://raw.githubusercontent.com/HotKids/Rules/master/Quantumult/X/Images/Color/ChatGPT.png'),
@@ -50,13 +50,22 @@ CLASSIC_GROUPS = [
     ('Others', 'proxy', 'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/icon/qure/color/Final.png'),
 ]
 ADMIN_CSS = '''
+.node-card{padding:18px;border:1px solid #dce4ef;border-radius:12px;background:#f8fafc;margin:12px 0}.node-header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #dce4ef;padding-bottom:10px}.node-header strong{font-size:17px;color:#243854}.secondary{background:#e7edf5;color:#314967;box-shadow:none}.secondary:hover{background:#d9e5f5;color:#243854}.hint{display:block;margin-top:12px}button:disabled{opacity:.5;cursor:default}
 *:before,*:after{box-sizing:border-box}
 select{width:100%;padding:11px 13px;margin-top:6px;border:1px solid #dce2ec;border-radius:8px;background:#fbfcff;color:#24314a;font-size:14px;font-family:inherit}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f3f5fa;color:#24314a;padding:38px 40px 80px 270px;max-width:1600px}body:before{content:"CFOpt / Network";position:fixed;left:0;top:0;width:225px;height:100vh;background:#142139;color:#f8fafc;font-size:22px;font-weight:700;padding:34px 22px;box-shadow:6px 0 28px #17243b12}nav{position:fixed;left:16px;top:110px;width:190px;z-index:1}nav a{display:block;text-decoration:none;padding:12px 16px;color:#bfcbe2;margin:7px 0;border-radius:8px}nav a:hover,nav a.active{color:white;background:#293a57}h1{font-size:32px;letter-spacing:-1px;margin:0 0 8px}h1+p{color:#68768d;margin-bottom:24px}.eyebrow{color:#6576d8;letter-spacing:2px;font-size:12px;font-weight:700}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:24px 0}.metric{background:white;border:1px solid #e0e5ef;border-radius:14px;padding:18px 22px}.metric span{display:block;font-size:28px;font-weight:700;color:#283855}.metric small{font-size:12px;color:#77859b}fieldset,details{min-width:0;background:white;border:1px solid #e0e5ef;border-radius:14px;padding:22px 26px;margin:24px 0;box-shadow:0 4px 18px #1b315306;scroll-margin:20px}legend{font-weight:700;font-size:17px;color:#233854;padding:0 8px}label{display:block;margin:14px 0;color:#51627c;font-size:13px;font-weight:600}input:not([type=checkbox]),textarea{width:100%;padding:11px 13px;margin-top:6px;border:1px solid #dce2ec;border-radius:8px;background:#fbfcff;color:#24314a;font-size:14px;font-family:inherit;transition:border-color .15s}input:focus,textarea:focus{outline:3px solid #6379ea18;border-color:#6379ea}input[readonly]{font-family:ui-monospace,monospace;color:#486396;background:#f3f6fd}input[type=checkbox]{accent-color:#6277df;width:18px;height:18px;vertical-align:middle}table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;color:#8b96a9;font-weight:500}td{padding:5px 8px;border-bottom:1px solid #eef1f6}td:first-child{width:58px}td:last-child{width:150px}button{cursor:pointer;background:#6075dd;color:white;border:0;border-radius:8px;padding:11px 22px;font-weight:600;font-size:14px;box-shadow:0 3px 8px #6075dd20}button:hover{background:#4d62cb}button[data-copy]{background:#eef2ff;color:#5268c3;box-shadow:none;padding:8px 15px}small{color:#7c899d;font-size:12px}summary{cursor:pointer;color:#65738d}.status-box{background:#eef3fc;border-radius:10px;padding:18px}.pool-list{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pool-row{display:flex;justify-content:space-between;gap:10px;background:white;padding:8px 12px;border-radius:7px;font-size:12px}.pool-row b{color:#5d72d2}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.wide{grid-column:1/-1}#status-message{color:#65758d}form>button{min-width:210px}fieldset fieldset{box-shadow:none;background:#fafbfe}a{color:#5e74d5}@media(max-width:1050px){body{padding:30px 22px 60px 225px}body:before{width:200px}nav{width:166px}.metrics{grid-template-columns:repeat(2,1fr)}.pool-list{grid-template-columns:repeat(2,1fr)}}@media(max-width:700px){body{padding:22px 14px}body:before,nav{display:none}h1{font-size:26px}fieldset{padding:16px}.metrics,.grid{grid-template-columns:1fr}.metrics{gap:10px}.metric{padding:14px}td{padding:4px}td:last-child{width:85px}.pool-list{grid-template-columns:1fr}}
+@media(max-width:700px){nav{display:flex;position:static;width:auto;overflow-x:auto;margin:0 0 18px;gap:4px}nav a{white-space:nowrap;background:#eaf0f7;color:#314967;margin:0;padding:8px 10px}nav a.active{background:#293a57;color:white}.node-header{align-items:flex-start}.node-card{padding:12px}}
 '''
 ADMIN_JS = """document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{const e=document.getElementById(b.dataset.copy);e.focus();e.select();let ok=false;try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(e.value);ok=true;}else{ok=document.execCommand('copy');}}catch(_){}const result=document.getElementById('copy-result');if(result)result.textContent=ok?'已复制订阅地址':'地址已选中，请按 Ctrl+C 复制';}));
 async function loadStatus(){const msg=document.getElementById('status-message');if(!msg)return;msg.textContent='正在验证节点、规则和优选入口…';try{const r=await fetch(msg.dataset.endpoint||'/admin/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();const set=(id,value)=>{const e=document.getElementById(id);if(e)e.textContent=value};set('metric-nodes',s.nodes);set('metric-chains',s.chain_nodes||0);set('metric-rules',s.rules);set('metric-groups',Object.keys(s.pool_counts||{}).length);const box=document.getElementById('pool-counts');if(box){box.replaceChildren();for(const [name,count] of Object.entries(s.pool_counts||{})){const row=document.createElement('div');row.className='pool-row';const label=document.createElement('span');label.textContent=name;const n=document.createElement('b');n.textContent=count+' 节点';row.append(label,n);box.append(row);}}if(s.selected_entries){msg.textContent='已生成 '+s.nodes+' 个节点 · '+s.selected_entries.map(x=>x.region+' '+x.count+' 个').join(' · ')+' · '+(s.rules_stale?'规则使用上次成功快照':'GitHub 规则已生效');}else{msg.textContent=(s.dynamic_usage?'账户用量加权已生效':'用量不可用或过期，等权回退')+' · '+(s.rules_stale?'规则使用上次成功快照':'GitHub 规则已生效')+' · '+(s.proxyip_stale?'ProxyIP 使用旧快照':'ProxyIP 已加载')+(s.empty_groups.length?' · 空池：'+s.empty_groups.join('、'):' · 所有策略池有节点');}}catch(_){msg.textContent='生成验证失败，请检查基础节点、CSV 与规则来源；旧配置没有被替换。';}}
-document.getElementById('refresh-status')?.addEventListener('click',loadStatus);loadStatus();"""
+document.getElementById('refresh-status')?.addEventListener('click',loadStatus);loadStatus();
+const nodeList=document.getElementById('custom-node-list');
+if(nodeList){
+ const sync=()=>{const cards=[...nodeList.querySelectorAll('[data-node-card]')]; cards.forEach((card,i)=>card.querySelectorAll('[name]').forEach(input=>{input.name=input.name.replace(/_(?:NEW|\d+)$/,'_'+i)})); document.querySelector('[name=custom_node_count]').value=cards.length; document.getElementById('custom-node-add').disabled=cards.length>=64;};
+ document.getElementById('custom-node-add').addEventListener('click',()=>{nodeList.append(document.getElementById('custom-node-template').content.cloneNode(true));sync();nodeList.lastElementChild.querySelector('[name*="display_name"]').focus();});
+ nodeList.addEventListener('click',e=>{const button=e.target.closest('[data-node-remove]');if(button&&nodeList.querySelectorAll('[data-node-card]').length>1){button.closest('[data-node-card]').remove();sync();}});
+ sync();
+}"""
 
 
 def proxyip_pool(c):
@@ -459,32 +468,78 @@ def custom_admin_page(c):
             '<a href="#custom-link">订阅地址</a><a href="#base-nodes">基础节点</a><a href="#custom-csv">优选 CSV</a>'
             '<a href="#custom-rules">分流规则</a><a href="#diagnostics">生成验证</a></nav>'
             '<div class="eyebrow">PRIVATE NETWORK CONSOLE</div><h1>自建节点订阅</h1>'
-            '<p>把基础 VLESS WS TLS 节点展开为 JP、KR、HK、SG、TW 各 2 个优选入口；出口仍由你的基础节点决定。</p>'
+            '<p>合并 CSV 与公开优选 IP，按实际代理延迟为各出口独立选择前 10 个 IP 入口和最多 5 个实测域名入口，不限制入口地区。</p>'
             '<div class="metrics"><div class="metric"><small>生成节点</small><span id="metric-nodes">—</span></div>'
-            '<div class="metric"><small>固定地区</small><span>5</span></div><div class="metric"><small>每区入口</small><span>2</span></div>'
+            '<div class="metric"><small>候选地区</small><span>不限</span></div><div class="metric"><small>每个出口</small><span>10+5</span></div>'
             '<div class="metric"><small>策略组</small><span id="metric-groups">—</span></div></div>'
             '<fieldset id="custom-link"><legend>自建节点订阅地址</legend>'
             f'<label>可直接导入 Clash Party<input id="custom-subscription" readonly value="{html.escape(link, quote=True)}"></label>'
             '<button type="button" data-copy="custom-subscription">复制地址</button><p id="copy-result" role="status"></p>'
-            '<small>固定槽位名称不会包含实时速度或 IP，CSV 更新后仍可保留 Clash 的手动选择。</small></fieldset>'
-            '<form method="post" action="/admin/custom"><input type="hidden" name="mode" value="custom">')
+            '<small>固定槽位名称不会包含实时速度或 IP，CSV 更新后仍可保留 Clash 的手动选择。</small></fieldset>')
+    if os.environ.get('CFOPT_PROBE_BIN'):
+        page += ('<form method="post" action="/admin/custom"><input type="hidden" name="mode" value="probe">'
+                 '<button>立即复测已保存的出口</button><small>后台运行约数分钟，完成后刷新本页查看排名，再更新客户端订阅。</small></form>')
+    rankings = read_rankings()
+    domain_rankings = read_domain_rankings()
+    for base in settings['nodes']:
+        if not base.get('enabled', True):
+            continue
+        snapshot = rankings.get(ranking_key(settings, base))
+        if not snapshot or time.time() - snapshot['timestamp'] >= 7200:
+            continue
+        label = html.escape(channel_label(base))
+        stamp = time.strftime('%H:%M', time.gmtime(snapshot['timestamp'] + 28800))
+        page += (f'<details><summary>{label} · {stamp} 北京时间 · 查看两轮实测</summary>'
+                 '<table><tr><th>编号</th><th>入口</th><th>第一轮</th><th>第二轮</th></tr>')
+        for i, entry in enumerate(snapshot['entries']):
+            page += f'<tr><td>{i:02d}</td><td>{html.escape(entry["region"])}</td>'
+            for delay in entry['delays']:
+                page += '<td>' + (f'{delay} ms' if delay else '超时') + '</td>'
+            page += '</tr>'
+        domain_snapshot = domain_rankings.get(ranking_key(settings, base), {})
+        if time.time() - domain_snapshot.get('timestamp', 0) < 7200:
+            for i, entry in enumerate(domain_snapshot.get('entries', [])):
+                page += f'<tr><td>域名-{i:02d}</td><td>{html.escape(entry["server"])}</td>'
+                for delay in entry['delays']:
+                    page += '<td>' + (f'{delay} ms' if delay else '超时') + '</td>'
+                page += '</tr>'
+        page += '</table></details>'
+    page += '<form method="post" action="/admin/custom"><input type="hidden" name="mode" value="custom">'
     page += '<fieldset id="base-nodes"><legend>基础 VLESS WS TLS 节点</legend><small>server 和 port 将由 CSV 优选入口替换，不需要填写。支持以后添加多个基础节点。</small>'
-    nodes = settings['nodes'] + [{'name': '', 'uuid': '', 'servername': '', 'path': '', 'enabled': True}] * 2
+    nodes = settings['nodes']
     page += f'<input type="hidden" name="custom_node_count" value="{len(nodes)}">'
-    for i, node in enumerate(nodes):
+    page += '<datalist id="exit-countries">'
+    for code, country_name in [('JP', '日本'), ('HN', '洪都拉斯'), ('US', '美国'), ('HK', '中国香港'), ('TW', '中国台湾'), ('SG', '新加坡'), ('KR', '韩国'), ('DE', '德国'), ('GB', '英国'), ('NL', '荷兰'), ('FR', '法国'), ('CA', '加拿大'), ('AU', '澳大利亚'), ('MY', '马来西亚'), ('TH', '泰国'), ('VN', '越南'), ('IN', '印度'), ('AE', '阿联酋'), ('CH', '瑞士'), ('SE', '瑞典'), ('BR', '巴西'), ('CN', '中国')]:
+        page += f'<option value="{code}">{country_name}</option>'
+    page += '</datalist>'
+
+    def node_card(node, i):
+        alias, code = channel_parts(node)
         checked = 'checked' if node.get('enabled', True) else ''
         verify = 'checked' if node.get('skip_cert_verify', False) else ''
-        page += f'<fieldset><legend>基础节点 {i + 1}</legend><div class="grid">'
-        page += f'<label><input type="checkbox" name="custom_node_enabled_{i}" {checked}> 启用</label>'
-        page += f'<label><input type="checkbox" name="custom_node_skip_{i}" {verify}> 跳过证书验证</label>'
-        page += field(f'custom_node_name_{i}', '节点名称', node.get('name', ''))
-        page += field(f'custom_node_uuid_{i}', 'UUID', node.get('uuid', ''))
-        page += field(f'custom_node_servername_{i}', 'TLS Server Name / WS Host', node.get('servername', ''))
-        page += field(f'custom_node_fingerprint_{i}', '客户端指纹', node.get('client_fingerprint', 'chrome'))
-        page += '<div class="wide">' + field(f'custom_node_path_{i}', 'WebSocket Path', node.get('path', '')) + '</div>'
-        page += '</div></fieldset>'
+        label = channel_label(node) if node.get('name') else '新出口'
+        card = ('<section class="node-card" data-node-card><div class="node-header">'
+                f'<strong>{html.escape(label)}</strong><button class="secondary" type="button" data-node-remove>移除</button></div>')
+        card += f'<input type="hidden" name="custom_node_name_{i}" value="{html.escape(node.get("name", ""), quote=True)}">'
+        card += '<div class="grid">'
+        card += field(f'custom_node_display_name_{i}', '展示名称', alias)
+        card += field(f'custom_node_exit_country_{i}', '出口国家/地区代码', code, extra='list="exit-countries" maxlength="2" pattern="[A-Za-z]{2}" placeholder="JP"')
+        card += field(f'custom_node_uuid_{i}', 'UUID', node.get('uuid', ''))
+        card += field(f'custom_node_servername_{i}', 'TLS SNI', node.get('servername', ''))
+        card += field(f'custom_node_ws_host_{i}', 'WS Host（留空使用 SNI）', node.get('ws_host', ''))
+        card += field(f'custom_node_fingerprint_{i}', '客户端指纹', node.get('client_fingerprint', 'chrome'))
+        card += '<div class="wide">' + field(f'custom_node_path_{i}', 'WebSocket Path', node.get('path', '')) + '</div>'
+        card += f'<label><input type="checkbox" name="custom_node_enabled_{i}" {checked}> 启用</label>'
+        card += f'<label><input type="checkbox" name="custom_node_skip_{i}" {verify}> 跳过证书验证</label>'
+        return card + '</div></section>'
+
+    page += '<div id="custom-node-list">' + ''.join(node_card(node, i) for i, node in enumerate(nodes)) + '</div>'
+    page += '<template id="custom-node-template">' + node_card({'name': '', 'enabled': True}, 'NEW') + '</template>'
+    page += '<button type="button" class="secondary" id="custom-node-add">＋ 添加出口机器</button>'
+    page += '<small class="hint">国家代码决定展示国旗，可填写任意两位 ISO 国家或地区代码。保存后后台重新测速。</small>'
     page += '</fieldset><fieldset id="custom-csv"><legend>入口优选 CSV</legend>'
-    page += '<small>合并所有列表后按地区去重。优先取速度超过阈值且 Ping 最低的 2 个；不足 2 个时回退为该地区 Ping 最低的 2 个。CSV 速度列单位是 MB/s。</small>'
+    page += '<small>不限地区，CSV 速度达标者优先入围，同时加入 CleanIP 与 VVHan 的公开候选。按 IP 和端口去重。安装探测内核后，按两轮实际代理延迟优选，晚间每 15 分钟、平时每小时复测。无有效快照时按 CSV 排序。</small>'
+    page += field('custom_domain_url', '公共域名候选列表（HTTPS，可选）', settings['domain_candidate_url'])
     page += field('custom_speed_threshold', '速度阈值（MB/s）', settings['speed_threshold'], 'number', 'step="0.1" min="0"')
     sources = settings['sources'] + [{'name': '', 'url': ''}] * 2
     page += f'<input type="hidden" name="custom_source_count" value="{len(sources)}">'
@@ -512,14 +567,23 @@ def form_custom_config(c, fields):
         raise ValueError('Too many custom nodes')
     for i in range(count):
         name = value(f'custom_node_name_{i}')
-        if not name:
+        alias = value(f'custom_node_display_name_{i}')
+        code = value(f'custom_node_exit_country_{i}').upper()
+        if not name and not alias:
             continue
-        nodes.append({'name': name, 'uuid': value(f'custom_node_uuid_{i}'),
+        name = name or (f'{alias}[{code}]' if code else alias)
+        node = {'name': name, 'uuid': value(f'custom_node_uuid_{i}'),
                       'servername': value(f'custom_node_servername_{i}'),
                       'path': value(f'custom_node_path_{i}'),
                       'client_fingerprint': value(f'custom_node_fingerprint_{i}') or 'chrome',
                       'skip_cert_verify': f'custom_node_skip_{i}' in fields,
-                      'enabled': f'custom_node_enabled_{i}' in fields})
+                      'enabled': f'custom_node_enabled_{i}' in fields}
+        if f'custom_node_display_name_{i}' in fields:
+            node['display_name'] = alias or name
+            node['exit_country'] = code
+        if value(f'custom_node_ws_host_{i}'):
+            node['ws_host'] = value(f'custom_node_ws_host_{i}')
+        nodes.append(node)
     sources = []
     count = int(value('custom_source_count'))
     if not 1 <= count <= 64:
@@ -531,7 +595,8 @@ def form_custom_config(c, fields):
         sources.append({'name': value(f'custom_source_name_{i}'), 'url': url})
     new['custom_subscription'] = {
         'filename': value('custom_filename'), 'speed_threshold': float(value('custom_speed_threshold')),
-        'per_region': 2, 'rule_template_url': value('custom_rule_url'),
+        'domain_candidate_url': value('custom_domain_url') if 'custom_domain_url' in fields else DEFAULT_DOMAIN_CANDIDATE_URL,
+        'rule_template_url': value('custom_rule_url'),
         'rule_cache_seconds': int(value('custom_rule_cache')), 'sources': sources, 'nodes': nodes,
     }
     validate_custom_settings(new)
@@ -780,7 +845,7 @@ def custom_defaults(c):
     return {
         'filename': configured.get('filename', '自建节点.yaml'),
         'speed_threshold': configured.get('speed_threshold', 10),
-        'per_region': configured.get('per_region', 2),
+        'domain_candidate_url': configured.get('domain_candidate_url', DEFAULT_DOMAIN_CANDIDATE_URL),
         'rule_template_url': configured.get('rule_template_url', c.get('rule_template_url', DEFAULT_RULE_URL)),
         'rule_cache_seconds': configured.get('rule_cache_seconds', c.get('rule_cache_seconds', 300)),
         'sources': sources,
@@ -795,12 +860,14 @@ def validate_custom_settings(c):
             re.search(r'[\\/:*?"<>|\x00-\x1f]', filename)):
         raise ValueError('Invalid custom subscription filename')
     threshold = float(settings['speed_threshold'])
-    per_region = int(settings['per_region'])
     ttl = int(settings['rule_cache_seconds'])
-    if not 0 <= threshold <= 100000 or per_region != 2 or not 60 <= ttl <= 86400:
+    if not 0 <= threshold <= 100000 or not 60 <= ttl <= 86400:
         raise ValueError('Invalid custom selection settings')
     if not settings['rule_template_url']:
         raise ValueError('Custom rule URL required')
+    domain_url = settings['domain_candidate_url']
+    if domain_url and (urllib.parse.urlsplit(domain_url).scheme != 'https' or not urllib.parse.urlsplit(domain_url).hostname):
+        raise ValueError('Invalid domain candidate URL')
     if not settings['sources'] or len(settings['sources']) > 64:
         raise ValueError('Custom CSV sources required')
     for source in settings['sources']:
@@ -809,7 +876,7 @@ def validate_custom_settings(c):
     enabled = [n for n in settings['nodes'] if n.get('enabled', True)]
     if not enabled or len(settings['nodes']) > 64:
         raise ValueError('At least one custom base node required')
-    names = set()
+    names, labels = set(), set()
     for node in enabled:
         name = str(node.get('name', '')).strip()
         uuid = str(node.get('uuid', '')).strip()
@@ -819,45 +886,419 @@ def validate_custom_settings(c):
             raise ValueError('Invalid custom node name or UUID')
         if not path.startswith('/') or any(ord(ch) < 32 for ch in path):
             raise ValueError('Invalid custom WS path')
+        alias, code = channel_parts(node)
+        label = channel_label(node)
+        if not alias.strip() or len(alias) > 80 or (code and not re.fullmatch(r'[A-Z]{2}', code)) or label in labels:
+            raise ValueError('Invalid or duplicate display name and exit country')
+        labels.add(label)
         names.add(name)
+        if node.get('ws_host'):
+            node['ws_host'] = endpoint(node['ws_host'])
         node['name'], node['uuid'], node['servername'], node['path'] = name, uuid, sni, path
-    settings.update({'filename': filename, 'speed_threshold': threshold, 'per_region': per_region,
+    settings.update({'filename': filename, 'speed_threshold': threshold,
                      'rule_cache_seconds': ttl})
     return settings
 
 
-def select_custom_endpoints(settings):
-    candidates = {region: [] for region in CUSTOM_REGIONS}
-    failed = []
+def csv_rows(url):
+    snapshot = ROOT / ('csv-' + hashlib.sha256(url.encode()).hexdigest() + '.csv')
+    try:
+        data = fetch(url)
+        rows = list(csv.DictReader(io.StringIO(data.decode('utf-8-sig'))))
+        if not any(row.get('IP地址') and row.get('端口') and (row.get('TLS') or '').lower() == 'true'
+                   for row in rows):
+            raise ValueError('No TLS endpoints')
+    except Exception:
+        if not snapshot.exists() or time.time() - snapshot.stat().st_mtime >= 7200:
+            raise
+        return list(csv.DictReader(io.StringIO(snapshot.read_text(encoding='utf-8-sig')))), True
+    try:
+        with LOCK:
+            if not snapshot.exists() or time.time() - snapshot.stat().st_mtime >= 300:
+                temp = snapshot.with_suffix('.tmp')
+                temp.write_bytes(data)
+                os.chmod(temp, 0o600)
+                os.replace(temp, snapshot)
+    except OSError:
+        pass  # A full cache volume should not block a fresh response.
+    return rows, False
+
+
+def custom_candidates(settings):
+    unique, failed = {}, []
     for source in settings['sources']:
         try:
-            rows = csv.DictReader(io.StringIO(fetch(source['url']).decode('utf-8-sig')))
+            rows, stale = csv_rows(source['url'])
+            if stale:
+                failed.append(source['name'])
             for row in rows:
-                region = country(row.get('城市', ''))
-                if region not in candidates or row.get('TLS', '').lower() != 'true':
+                try:
+                    region = country(row['城市'])
+                    if row['TLS'].lower() != 'true':
+                        continue
+                    ip = ipaddress.ip_address(row['IP地址'])
+                    port = int(row['端口'])
+                    latency, speed = float(row['平均延迟']), float(row['下载速度(MB/s)'])
+                    if (not ip.is_global or ip.is_multicast or not 1 <= port <= 65535
+                            or not 0 <= latency < 60000 or not 0 <= speed < 1000000):
+                        continue
+                except (ValueError, TypeError, KeyError, AttributeError):
                     continue
-                address = endpoint(row.get('IP地址', ''))
-                port = int(row.get('端口', 0))
-                latency = float(row.get('平均延迟', ''))
-                speed = float(row.get('下载速度(MB/s)', ''))
-                if 1 <= port <= 65535 and latency >= 0 and speed >= 0:
-                    candidates[region].append({'server': address, 'port': port, 'latency': latency,
-                                               'speed': speed, 'source': source['name']})
+                entry = dict(server=str(ip), port=port, latency=latency, speed=speed,
+                             region=region or '未知', source=source['name'])
+                key = (str(ip), port)
+                if key not in unique or csv_rank(entry, settings) < csv_rank(unique[key], settings):
+                    unique[key] = entry
         except Exception:
             failed.append(source['name'])
-    selected = {}
-    for region, rows in candidates.items():
-        unique = {}
-        for row in rows:
-            key = (row['server'], row['port'])
-            if key not in unique or (row['latency'], -row['speed']) < (unique[key]['latency'], -unique[key]['speed']):
-                unique[key] = row
-        all_rows = sorted(unique.values(), key=lambda x: (x['latency'], -x['speed'], x['server'], x['port']))
-        fast = [row for row in all_rows if row['speed'] > settings['speed_threshold']]
-        selected[region] = (fast if len(fast) >= settings['per_region'] else all_rows)[:settings['per_region']]
-        if len(selected[region]) < settings['per_region']:
-            raise ValueError('Not enough custom endpoints for ' + region)
-    return selected, failed
+    return sorted(unique.values(), key=lambda r: csv_rank(r, settings)), failed
+
+
+def csv_rank(row, settings):
+    return (row['speed'] <= settings['speed_threshold'], row['speed'] < 1,
+            row['latency'], -row['speed'], row['server'], row['port'])
+
+
+def channel_parts(node):
+    if isinstance(node, str):
+        node = {'name': node}
+    name = node['name']
+    match = re.fullmatch(r'(.+?)(?:-[^\[\]]+)?\[([A-Za-z]{2})\]', name)
+    if not match:
+        match = re.fullmatch(r'(.+)-([A-Za-z]{2})', name)
+    alias, code = match.groups() if match else (name, '')
+    return node.get('display_name') or alias, node.get('exit_country', code).upper()
+
+
+def channel_label(node):
+    alias, code = channel_parts(node)
+    if not re.fullmatch(r'[A-Z]{2}', code):
+        return alias
+    flag = ''.join(chr(0x1F1E6 + ord(c) - 65) for c in code)
+    return f'{flag}{code} · {alias}'
+
+
+def custom_proxy(base, entry, name):
+    return {'name': name, 'type': 'vless', 'server': entry['server'], 'port': entry['port'],
+            'uuid': base['uuid'], 'tls': True, 'skip-cert-verify': bool(base.get('skip_cert_verify', False)),
+            'servername': base['servername'], 'client-fingerprint': base.get('client_fingerprint') or 'chrome',
+            'network': 'ws', 'ws-opts': {'path': base['path'], 'headers': {'Host': base.get('ws_host') or base['servername']}}}
+
+
+def rank_samples(rows, samples):
+    ranked = []
+    for row, times in zip(rows, samples):
+        good = [t for t in times if t > 0]
+        if good:
+            ranked.append(dict(row, delays=times, misses=len(times)-len(good),
+                               score=round((sum(good)/len(good) + max(good))/2, 1)))
+    return sorted(ranked, key=lambda r: (r['misses'], r['score'], -r['speed']))[:10]
+
+
+def measure_entries(base, rows):
+    import subprocess
+    import tempfile
+    auth = secrets.token_hex(24)
+    controller = '127.0.0.1:19879'
+    cfg = {'external-controller': controller, 'secret': auth, 'log-level': 'silent',
+           'proxies': [custom_proxy(base, r, f'p{i}') for i, r in enumerate(rows)]}
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    def get(path, timeout):
+        req = urllib.request.Request('http://' + controller + path, headers={'Authorization': 'Bearer ' + auth})
+        with opener.open(req, timeout=timeout) as reply:
+            return json.load(reply)
+    def delay(i):
+        try:
+            return int(get(f'/proxies/p{i}/delay?timeout=5000&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204', 6)['delay'])
+        except Exception:
+            return 0
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / 'config.yaml').write_text(json.dumps(cfg))
+        with subprocess.Popen([os.environ['CFOPT_PROBE_BIN'], '-d', folder], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, env={'HOME': folder, 'PATH': '/usr/bin:/bin'}) as proc:
+            try:
+                for _ in range(50):
+                    if proc.poll() is not None:
+                        raise RuntimeError('Probe exited')
+                    try:
+                        get('/version', 1)
+                        break
+                    except OSError:
+                        time.sleep(.1)
+                else:
+                    raise RuntimeError('Probe unavailable')
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                    rounds = [list(pool.map(delay, range(len(rows)))) for _ in range(2)]
+                return rank_samples(rows, zip(*rounds))
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+
+def ranking_key(settings, base):
+    transport = {key: value for key, value in base.items() if key not in ('display_name', 'exit_country')}
+    return hashlib.sha256(json.dumps([settings['sources'], settings['speed_threshold'], transport],
+                                     sort_keys=True).encode()).hexdigest()
+
+
+def read_rankings():
+    try:
+        return json.loads((ROOT / 'custom-rankings.json').read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def public_custom_candidates():
+    """Public Anycast feeds supply candidates; only local VLESS measurements rank them."""
+    result, failed = [], []
+    sources = (
+        ('VVHan', 'https://api.4ce.cn/api/bestCFIP'),
+        ('CleanIP', 'https://cleanip.io/api/cf-best-ip?format=txt'),
+    )
+    for name, url in sources:
+        try:
+            snapshot = ROOT / ('public-custom-' + name.lower() + '.txt')
+            fresh = False
+            if snapshot.exists() and time.time() - snapshot.stat().st_mtime < 900:
+                content = snapshot.read_text(encoding='utf-8')
+            else:
+                try:
+                    content = fetch(url, 900, headers={'User-Agent': 'CFOpt-candidate-pool/1.0'}).decode('utf-8-sig')
+                    fresh = True
+                except Exception:
+                    if not snapshot.exists() or time.time() - snapshot.stat().st_mtime >= 7200:
+                        raise
+                    content = snapshot.read_text(encoding='utf-8')
+                    failed.append(name)
+            if name == 'VVHan':
+                payload = json.loads(content)
+                ips = [row['ip'] for row in payload['data']['items'] if row.get('loss') == 0]
+            else:
+                ips = [line.split('#', 1)[0].strip().rsplit(':', 1)[0]
+                       for line in content.splitlines() if line.split('#', 1)[0].strip().endswith(':443')]
+            valid = []
+            for value in ips:
+                try:
+                    ip = ipaddress.IPv4Address(value)
+                except ValueError:
+                    continue
+                if ip.is_global and not ip.is_multicast:
+                    valid.append(str(ip))
+            if not valid:
+                raise ValueError('No public IPv4 candidates')
+            if fresh:
+                with LOCK:
+                    temp = snapshot.with_suffix('.tmp')
+                    temp.write_text(content, encoding='utf-8')
+                    os.chmod(temp, 0o600)
+                    os.replace(temp, snapshot)
+            limit = 40 if name == 'VVHan' else 32
+            for ip in list(dict.fromkeys(valid))[:limit]:
+                result.append(dict(server=ip, port=443, latency=0, speed=0,
+                                   region='Anycast', source=name))
+        except Exception:
+            failed.append(name)
+    return result, failed
+
+
+def custom_domain_candidates(settings):
+    """Use CFOpt-tested domain endpoints and the initial locally measured shortlist."""
+    import socket
+    rows = []
+    for source in settings['sources']:
+        try:
+            records, _ = csv_rows(source['url'])
+            for record in records:
+                if record.get('TLS', '').lower() == 'true':
+                    rows.append(dict(server=record['IP地址'], port=int(record['端口']),
+                                     latency=float(record['平均延迟']), speed=float(record['下载速度(MB/s)']),
+                                     region=country(record['城市']) or '未知', source=source['name']))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    try:
+        rows += json.loads((ROOT / 'custom-domain-candidates.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        pass
+    unique = {}
+    for row in sorted(rows, key=lambda r: (r['latency'], -r['speed'])):
+        try:
+            host = endpoint(row['server'])
+            try:
+                ipaddress.ip_address(host)
+                continue
+            except ValueError:
+                pass
+            port = int(row['port'])
+            if port not in (443, 2053, 2083, 2087, 2096, 8443):
+                continue
+            addresses = {ipaddress.ip_address(info[4][0]) for info in socket.getaddrinfo(
+                host, port, type=socket.SOCK_STREAM)}
+            if not addresses or any(not ip.is_global or ip.is_multicast for ip in addresses):
+                continue
+            unique.setdefault((host, port), dict(row, server=host, port=port))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    # A fresh deployment may have no measured domain CSV entries. Keep the
+    # previously successful domains and explore a bounded rotating public list.
+    for snapshot in read_domain_rankings().values():
+        for row in snapshot.get('entries', []):
+            if len(unique) >= 40:
+                break
+            try:
+                host = endpoint(row['server'])
+                port = int(row['port'])
+                addresses = {ipaddress.ip_address(info[4][0]) for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+                if addresses and all(ip.is_global and not ip.is_multicast for ip in addresses):
+                    unique.setdefault((host, port), row)
+            except (OSError, ValueError, KeyError):
+                continue
+    if len(unique) < 15 and settings.get('domain_candidate_url'):
+        try:
+            content = fetch(settings['domain_candidate_url'], 3600).decode('utf-8-sig')
+            raw = list(dict.fromkeys(line.split('#', 1)[0].strip() for line in content.splitlines()))
+            rotation = int(time.time() // 3600)
+            raw.sort(key=lambda value: hashlib.sha256(f'{rotation}:{value}'.encode()).digest())
+            for value in raw[:40]:
+                if len(unique) >= 32:
+                    break
+                host, sep, port_text = value.rpartition(':')
+                if not sep:
+                    host, port_text = value, '443'
+                try:
+                    host = endpoint(host)
+                    port = int(port_text)
+                    if port not in (443, 2053, 2083, 2087, 2096, 8443):
+                        continue
+                    try:
+                        ipaddress.ip_address(host)
+                        continue
+                    except ValueError:
+                        pass
+                    addresses = {ipaddress.ip_address(info[4][0]) for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+                    if addresses and all(ip.is_global and not ip.is_multicast for ip in addresses):
+                        unique.setdefault((host, port), dict(server=host, port=port, latency=0, speed=0, region='未测', source='公开域名'))
+                except (OSError, ValueError, TypeError):
+                    continue
+        except (OSError, ValueError):
+            pass
+    return list(unique.values())[:40]
+
+
+def read_domain_rankings():
+    try:
+        return json.loads((ROOT / 'custom-domain-rankings.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def refresh_domain_rankings(settings):
+    rows = custom_domain_candidates(settings)
+    if not rows:
+        return
+    rankings = read_domain_rankings()
+    active = [n for n in settings['nodes'] if n.get('enabled', True)]
+    keys = {ranking_key(settings, n) for n in active}
+    rankings = {k: v for k, v in rankings.items() if k in keys}
+    for base in active:
+        key = ranking_key(settings, base)
+        best = measure_entries(base, rows)[:5]
+        if not best:
+            continue
+        # Preserve a still-fresh full set during an isolated transient failure.
+        prior = rankings.get(key, {})
+        if len(best) < 5 and len(prior.get('entries', [])) == 5 and time.time() - prior.get('timestamp', 0) < 7200:
+            continue
+        rankings[key] = dict(entries=best, timestamp=time.time())
+        temp = ROOT / 'custom-domain-rankings.tmp'
+        temp.write_text(json.dumps(rankings), encoding='utf-8')
+        os.chmod(temp, 0o600)
+        os.replace(temp, ROOT / 'custom-domain-rankings.json')
+
+
+def refresh_rankings(settings):
+    rows, failed = custom_candidates(settings)
+    public, public_failed = public_custom_candidates()
+    failed += public_failed
+    candidates = {(r['server'], r['port']): r for r in rows[:128]}
+    for row in public:
+        candidates.setdefault((row['server'], row['port']), row)
+    rows = list(candidates.values())
+    if len(rows) < 10:
+        return False
+    rankings = read_rankings()
+    active = [n for n in settings['nodes'] if n.get('enabled', True)]
+    keys = {ranking_key(settings, n) for n in active}
+    rankings = {k: v for k, v in rankings.items() if k in keys}
+    complete = True
+    for base in active:
+        best = measure_entries(base, rows)
+        if len(best) < 10:
+            complete = False
+            continue
+        rankings[ranking_key(settings, base)] = dict(entries=best, timestamp=time.time(), failed=failed)
+        temp = ROOT / 'custom-rankings.tmp'
+        temp.write_text(json.dumps(rankings))
+        os.chmod(temp, 0o600)
+        os.replace(temp, ROOT / 'custom-rankings.json')
+    return complete
+
+
+PROBE_WAKE = threading.Event()
+PROBE_FORCE = threading.Event()
+PROBE_BUSY = threading.Event()
+
+
+def probe_loop():
+    while True:
+        PROBE_WAKE.clear()
+        wait = 300
+        try:
+            settings = validate_custom_settings(config())
+            peak = 19 <= time.gmtime(time.time() + 28800).tm_hour < 24
+            interval = 900 if peak else 3600
+            rankings = read_rankings()
+            oldest = min(rankings.get(ranking_key(settings, n), {}).get('timestamp', 0)
+                         for n in settings['nodes'] if n.get('enabled', True))
+            if PROBE_FORCE.is_set() or time.time() - oldest >= interval:
+                PROBE_BUSY.set()
+                PROBE_FORCE.clear()
+                try:
+                    try:
+                        refresh_domain_rankings(settings)
+                    except Exception as exc:
+                        print("Custom domain probe failed:", type(exc).__name__, flush=True)
+                    refresh_rankings(settings)
+                finally:
+                    PROBE_BUSY.clear()
+            else:
+                wait = min(300, max(1, oldest + interval - time.time()))
+        except Exception as exc:
+            print('Custom probe failed:', type(exc).__name__, flush=True)
+        PROBE_WAKE.wait(wait)
+
+
+
+RULE_REFRESH = threading.Lock()
+RULE_RETRY = {}
+
+
+def update_custom_rules(url, ttl, snapshot):
+    routing = compile_ini(fetch(url, ttl).decode('utf-8-sig'), lambda u: fetch(u, ttl).decode('utf-8-sig'))
+    with LOCK:
+        temp = snapshot.with_suffix('.tmp')
+        temp.write_text(json.dumps(routing, ensure_ascii=False), encoding='utf-8')
+        os.chmod(temp, 0o600)
+        os.replace(temp, snapshot)
+    return routing
+
+
+def refresh_custom_rules(url, ttl, snapshot):
+    try:
+        update_custom_rules(url, ttl, snapshot)
+    except Exception:
+        RULE_RETRY[url] = time.time() + 60
+    finally:
+        RULE_REFRESH.release()
 
 
 def custom_routing(settings, nodes):
@@ -865,18 +1306,13 @@ def custom_routing(settings, nodes):
     ttl = settings['rule_cache_seconds']
     snapshot = ROOT / ('custom-routing-' + hashlib.sha256(url.encode()).hexdigest() + '.json')
     stale = False
-    try:
-        routing = compile_ini(fetch(url, ttl).decode('utf-8-sig'), lambda u: fetch(u, ttl).decode('utf-8-sig'))
-        with LOCK:
-            temp = snapshot.with_suffix('.tmp')
-            temp.write_text(json.dumps(routing, ensure_ascii=False), encoding='utf-8')
-            os.chmod(temp, 0o600)
-            os.replace(temp, snapshot)
-    except Exception:
-        if not snapshot.exists():
-            raise
+    if snapshot.exists():
         routing = json.loads(snapshot.read_text(encoding='utf-8'))
-        stale = True
+        stale = time.time() - snapshot.stat().st_mtime >= ttl
+        if stale and time.time() >= RULE_RETRY.get(url, 0) and RULE_REFRESH.acquire(blocking=False):
+            threading.Thread(target=refresh_custom_rules, args=(url, ttl, snapshot), daemon=True).start()
+    else:
+        routing = update_custom_rules(url, ttl, snapshot)
     policies = set(routing.get('policies', []))
     ordered = [parts[0] for parts in routing['definitions'] if parts[0] in policies]
     ordered.extend(policy for policy in routing.get('policies', []) if policy not in ordered and policy not in ('DIRECT', 'REJECT'))
@@ -902,23 +1338,36 @@ def custom_routing(settings, nodes):
 
 def build_custom(c):
     settings = validate_custom_settings(c)
-    selected, failed = select_custom_endpoints(settings)
-    nodes = []
-    for base_node in settings['nodes']:
-        if not base_node.get('enabled', True):
+    rankings = read_rankings()
+    domain_rankings = read_domain_rankings()
+    nodes, selected_status, failed = [], [], set()
+    fallback = None
+    for base in settings['nodes']:
+        if not base.get('enabled', True):
             continue
-        for region in CUSTOM_REGIONS:
-            for slot, candidate in enumerate(selected[region], 1):
-                nodes.append({
-                    'name': f"{base_node['name']} · {FLAGS[region]} {region} 优选 {slot}",
-                    'type': 'vless', 'server': candidate['server'], 'port': candidate['port'],
-                    'uuid': base_node['uuid'], 'tls': True,
-                    'skip-cert-verify': bool(base_node.get('skip_cert_verify', False)),
-                    'servername': base_node['servername'],
-                    'client-fingerprint': base_node.get('client_fingerprint', 'chrome') or 'chrome',
-                    'network': 'ws', 'ws-opts': {'path': base_node['path'],
-                                                 'headers': {'Host': base_node['servername']}},
-                })
+        label = channel_label(base)
+        snapshot = rankings.get(ranking_key(settings, base), {})
+        age = time.time() - snapshot.get('timestamp', 0)
+        if age < 7200 and len(snapshot.get('entries', [])) == 10:
+            entries = snapshot['entries']
+            failed.update(snapshot['failed'])
+            method = f'实测 {int(age//60)} 分钟前'
+        else:
+            if fallback is None:
+                fallback, errors = custom_candidates(settings)
+                failed.update(errors)
+            entries = fallback[:10]
+            method = 'CSV 回退'
+        if len(entries) < 10:
+            raise ValueError('Not enough custom endpoints')
+        nodes.extend(custom_proxy(base, r, f'{label}-{slot:02d}') for slot, r in enumerate(entries))
+        domain_snapshot = domain_rankings.get(ranking_key(settings, base), {})
+        domains = domain_snapshot.get('entries', [])[:5] if time.time() - domain_snapshot.get('timestamp', 0) < 7200 else []
+        nodes.extend(custom_proxy(base, r, f'{label}-域名-{slot:02d}') for slot, r in enumerate(domains))
+        selected_status.append(dict(region=label + ' ' + method, count=len(entries) + len(domains),
+                                    entries=entries + domains))
+    if len({n['name'] for n in nodes}) != len(nodes):
+        raise ValueError('Duplicate channel labels')
     groups, rules, stale = custom_routing(settings, nodes)
     try:
         result = json.loads((ROOT / 'template.json').read_text())
@@ -926,12 +1375,21 @@ def build_custom(c):
         result = {}
     result['proxies'], result['proxy-groups'], result['rules'] = nodes, groups, rules
     counts = {group['name']: len(nodes) for group in groups}
-    selected_status = [{'region': region, 'count': len(rows),
-                        'entries': [{'server': r['server'], 'port': r['port'], 'latency': r['latency'],
-                                     'speed': r['speed'], 'source': r['source']} for r in rows]}
-                       for region, rows in selected.items()]
     return result, {'nodes': len(nodes), 'rules': len(rules), 'pool_counts': counts,
-                    'selected_entries': selected_status, 'failed_sources': failed, 'rules_stale': stale}
+                    'selected_entries': selected_status, 'failed_sources': sorted(failed), 'rules_stale': stale}
+
+
+def filter_slow_entries(nodes, speeds, floor):
+    # Keep numbering and at least three options per source/region when available.
+    buckets = {}
+    for idx, (source, code, speed) in enumerate(speeds):
+        if code and speed is not None:
+            buckets.setdefault((source, code), []).append((idx, speed))
+    skip = set()
+    for entries in buckets.values():
+        ordered = sorted(entries, key=lambda item: -item[1])
+        skip.update(idx for idx, speed in ordered[3:] if speed < floor)
+    return [node for idx, node in enumerate(nodes) if idx not in skip]
 
 
 def build(c, isp='', region='', seed='', output_style=''):
@@ -945,14 +1403,16 @@ def build(c, isp='', region='', seed='', output_style=''):
     weights, dynamic = host_weights(c)
     totals = [0.0] * len(weights)
     nodes, seen, errors = [], set(), []
+    speeds = []
     uri = urllib.parse.urlsplit(c['node_uri'])
     q = dict(urllib.parse.parse_qsl(uri.query))
     if uri.scheme != 'vless' or not uri.username or q.get('type') != 'ws' or q.get('security') != 'tls':
         raise ValueError('Only VLESS WS TLS supported')
     for source in sources:
         try:
-            text = fetch(source['url']).decode('utf-8-sig')
-            rows = list(csv.DictReader(io.StringIO(text)))
+            rows, stale = csv_rows(source['url'])
+            if stale:
+                errors.append(source['name'])
         except Exception:
             errors.append(source['name'])
             continue
@@ -985,6 +1445,14 @@ def build(c, isp='', region='', seed='', output_style=''):
             if q.get('ech'):
                 node['ech-opts'] = {'enable': True, 'query-server-name': q['ech'].split('+')[0]}
             nodes.append(node)
+            try:
+                speed = float(row.get('下载速度(MB/s)', ''))
+            except (TypeError, ValueError):
+                speed = None
+            speeds.append((source['name'], code, speed))
+    floor = float(os.environ.get('CFOPT_SUB_MIN_MBPS', '0'))
+    if floor > 0:
+        nodes = filter_slow_entries(nodes, speeds, floor)
     if not nodes:
         raise ValueError('No usable CSV nodes; old subscription should be retained')
     nodes, chain_status = add_chains(c, nodes)
@@ -1177,6 +1645,11 @@ class Handler(BaseHTTPRequestHandler):
             if not allowed_admin_write(c, fields, self.headers.get('Origin', ''), self.headers.get('Host', '')):
                 return self.reply(403, {'error': 'Cross-origin write rejected; reload the admin page and try again'})
             if self.path == '/admin/custom':
+                if fields.get('mode') == ['probe'] and os.environ.get('CFOPT_PROBE_BIN'):
+                    if not PROBE_BUSY.is_set():
+                        PROBE_FORCE.set()
+                        PROBE_WAKE.set()
+                    return self.reply(202, '后台复测中，几分钟后返回自建节点页面并刷新查看结果。', 'text/plain')
                 new = form_custom_config(c, fields)
             else:
                 new = form_config(c, fields) if fields.get('mode') == ['form'] else json.loads(fields['config'][0])
@@ -1192,10 +1665,15 @@ class Handler(BaseHTTPRequestHandler):
                 temp.write_text(json.dumps(new, ensure_ascii=False, indent=2))
                 os.chmod(temp, 0o600)
                 os.replace(temp, ROOT / 'config.json')
+            if self.path == '/admin/custom':
+                PROBE_FORCE.set()
+                PROBE_WAKE.set()
             self.reply(200, '保存成功。返回 /admin 继续编辑。', 'text/plain')
         except Exception:
             self.reply(400, {'error': 'Invalid configuration or unavailable sources; previous config preserved'})
 
 
 if __name__ == '__main__':
-    ThreadingHTTPServer((os.environ.get('CFOPT_BIND', '192.168.0.2'), int(os.environ.get('CFOPT_PORT', '8787'))), Handler).serve_forever()
+    if os.environ.get('CFOPT_PROBE_BIN'):
+        threading.Thread(target=probe_loop, daemon=True).start()
+    ThreadingHTTPServer((os.environ.get('CFOPT_BIND', '0.0.0.0'), int(os.environ.get('CFOPT_PORT', '8787'))), Handler).serve_forever()

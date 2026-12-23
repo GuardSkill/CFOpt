@@ -1,7 +1,7 @@
 param(
     [string]$DownloadUrl = "https://zip.cm.edu.kg/ip.zip",
-    [string]$WorkDir = "H:\PyProjects\CFOptAutoPush",
-    [string]$CfstPath = "H:\PyProjects\cfst_windows_amd64\cfst.exe",
+    [string]$WorkDir = (Join-Path $env:USERPROFILE "cfopt-auto-push"),
+    [string]$CfstPath = "",
     [string[]]$Countries = @("HK", "TW", "JP", "KR", "SG", "PH", "VN", "MY", "KZ", "MN", "IE", "US", "DE", "GB", "NL", "IT"),
     [int]$Port = 0,
     [string]$Ports = "443,2053,2083,2087,2096,8443",
@@ -33,6 +33,7 @@ param(
     [int]$IntervalDays = 0,
     [int]$IntervalHours = 4,
     [int]$MaxLatencyMs = 420,
+    [int]$NearbyPreferredLatencyMs = 0,
     [int]$MinReceived = 1,
     [double]$MinSpeedMbps = 0.03,
     [int]$MaxPerCity = 20,
@@ -81,7 +82,7 @@ param(
     [int]$DomainCandidateTopPerCountry = 5,
     [double]$DomainCandidateTimeout = 1.5,
     [int]$DomainCandidateConcurrency = 32,
-    [int]$DomainCandidateAttempts = 3,
+    [int]$DomainCandidateAttempts = 0,
     [bool]$EnableGslegeCloudflareIp = $true,
     [string]$GslegeRawBaseUrl = "https://raw.githubusercontent.com/gslege/CloudflareIP/main",
     [string]$GslegeCountries = "JP,SG,US,DE,NL",
@@ -110,12 +111,19 @@ param(
     [string]$ProxyipBestCountries = "IE,AT,AU,KR,HK,TW,SG,JP,US,DE,GB",
     [int]$ProxyipBestLimit = 10,
     [string]$ProxyipBestCountryLimits = "HK=50",
-    [double]$ProxyipBestTimeout = 0.75,
-    [int]$ProxyipBestWorkers = 64,
+    [double]$ProxyipBestTimeout = 3,
+    [int]$ProxyipBestWorkers = 32,
+    [string]$ProxyipBestCheckerUrl = "https://api.090227.xyz/check",
+    [double]$ProxyipBestCheckerMinResponseRatio = 0.5,
+    [string]$ProxyipBestFallbackSource = "",
+    [double]$ProxyipBestPrefilterTimeout = 0.75,
+    [int]$ProxyipBestPrefilterMultiplier = 5,
     [string]$ProxyipBestScript = ""
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $CfstPath) { $CfstPath = Join-Path $WorkDir "cfst.exe" }
+if ($DomainCandidateAttempts -le 0) { $DomainCandidateAttempts = $CfstLatencyTestCount }
 
 $testLocationNameWasExplicit = -not [string]::IsNullOrWhiteSpace($TestLocationName)
 if ([string]::IsNullOrWhiteSpace($TestLocationName)) {
@@ -124,6 +132,9 @@ if ([string]::IsNullOrWhiteSpace($TestLocationName)) {
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if ([string]::IsNullOrWhiteSpace($ProxyipBestScript)) {
     $ProxyipBestScript = Join-Path $repoRoot "scripts\generate_proxyip_best.py"
+}
+if ([string]::IsNullOrWhiteSpace($ProxyipBestFallbackSource)) {
+    $ProxyipBestFallbackSource = Join-Path $repoRoot "proxyip-best.txt"
 }
 
 $zipPath = Join-Path $WorkDir "ip.zip"
@@ -1865,7 +1876,7 @@ function Write-MergedFilteredCsv {
                 continue
             }
 
-            if ($received -lt $MinReceived -or $lossRate -ge 1 -or $latency -gt $MaxLatencyMs) {
+            if ($received -lt $MinReceived -or $lossRate -ne 0 -or $latency -gt $MaxLatencyMs) {
                 $removed++
                 continue
             }
@@ -1948,6 +1959,7 @@ function Write-MergedFilteredCsv {
                 }
                 $stats.Passed++
             }
+            if ($NearbyPreferredLatencyMs -gt 0 -and $city -in @("HK", "JP") -and $row.LatencyNumber -gt $NearbyPreferredLatencyMs) { continue }
             $row.MeetsSpeedPolicy = $true
         }
     }
@@ -2031,7 +2043,7 @@ function Write-MergedFilteredCsv {
     }
 
     [System.IO.File]::WriteAllLines($csvPath, $kept.ToArray(), (New-Object System.Text.UTF8Encoding($true)))
-    Write-Log "Merged and filtered CSV rows across ports. Kept $($kept.Count - 1), removed $removed. Top $MaxPerCity per country/group, minimum $MinNodesPerCountry when enough latency-qualified candidates exist. Rules: received >= $MinReceived, loss < 1, latency <= $MaxLatencyMs ms; speed policy may be bypassed only for minimum-count fallback."
+    Write-Log "Merged and filtered CSV rows across ports. Kept $($kept.Count - 1), removed $removed. Top $MaxPerCity per country/group, minimum $MinNodesPerCountry when enough latency-qualified candidates exist. Rules: received >= $MinReceived, loss = 0, latency <= $MaxLatencyMs ms; speed policy may be bypassed only for minimum-count fallback."
 }
 
 function Publish-FileToGitHub {
@@ -2202,7 +2214,7 @@ function New-ProxyipBestFile {
         return
     }
     Write-Log "Generating proxyip best list from $ProxyipBestSource"
-    & python $ProxyipBestScript --source $ProxyipBestSource --output $proxyipBestPath --countries $ProxyipBestCountries --limit $ProxyipBestLimit --country-limits $ProxyipBestCountryLimits --timeout $ProxyipBestTimeout --workers $ProxyipBestWorkers
+    & python $ProxyipBestScript --source $ProxyipBestSource --output $proxyipBestPath --countries $ProxyipBestCountries --limit $ProxyipBestLimit --country-limits $ProxyipBestCountryLimits --timeout $ProxyipBestTimeout --workers $ProxyipBestWorkers --checker-url $ProxyipBestCheckerUrl --checker-min-response-ratio $ProxyipBestCheckerMinResponseRatio --fallback-source $ProxyipBestFallbackSource --prefilter-timeout $ProxyipBestPrefilterTimeout --prefilter-multiplier $ProxyipBestPrefilterMultiplier
     if ($LASTEXITCODE -ne 0) {
         Write-Log "WARN: proxyip-best generation failed with exit code $LASTEXITCODE."
         return
@@ -2332,7 +2344,7 @@ try {
 
     Publish-ToGitHub
     New-ProxyipBestFile
-    if (Test-Path -LiteralPath $proxyipBestPath) {
+    if ((Test-Path -LiteralPath $proxyipBestPath) -and (Get-Item -LiteralPath $proxyipBestPath).Length -gt 0) {
         Publish-FileToGitHub -LocalPath $proxyipBestPath -UploadTargetPath $ProxyipBestTargetPath
     }
 

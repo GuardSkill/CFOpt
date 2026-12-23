@@ -16,6 +16,14 @@ class GenericCandidatePoolTests(unittest.TestCase):
         content = "104.17.63.208#CF 移动优选\n104.17.63.208\n::1\n127.0.0.1\ninvalid\n198.41.208.237#CM"
         self.assertEqual(pool.sampled_ips("cm", content, 5, 1), ["104.17.63.208", "198.41.208.237"])
 
+    def test_cleanip_and_vvhan_feed_formats(self):
+        text = "104.18.35.36:443#CleanIP | 43ms\n104.18.35.36:443\n127.0.0.1:443\n[::1]:443\n1.1.1.1:80"
+        self.assertEqual(pool.sampled_ips("cleanip", text, 10, 1), ["104.18.35.36"])
+        data = {"data": {"items": [{"ip": "172.64.229.79", "loss": 0},
+                                   {"ip": "104.18.35.36", "loss": 1},
+                                   {"ip": "2001:db8::1", "loss": 0}]}}
+        self.assertEqual(pool.sampled_ips("vvhan", json.dumps(data), 10, 1), ["172.64.229.79"])
+
     def test_asn_prefixes_are_bounded_and_rotated(self):
         content = json.dumps({"data": {"prefixes": [
             {"prefix": "104.16.0.0/24"}, {"prefix": "104.17.0.0/24"},

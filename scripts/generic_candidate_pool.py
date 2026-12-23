@@ -5,6 +5,7 @@ import argparse
 import concurrent.futures
 import ipaddress
 import json
+import os
 import re
 import socket
 import sys
@@ -15,6 +16,10 @@ from datetime import date
 
 SOURCES = {
     "cm": "https://cf.090227.xyz/cmcc",
+    "cleanip": "https://cleanip.io/api/cf-best-ip?format=txt",
+    "cleanip-hk": "https://cleanip.io/api/cf-best-ip?region=HK&count=50&format=txt",
+    "cleanip-jp": "https://cleanip.io/api/cf-best-ip?region=JP&count=50&format=txt",
+    "vvhan": "https://api.4ce.cn/api/bestCFIP",
     "as13335": "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS13335",
     "as209242": "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS209242",
 }
@@ -27,15 +32,25 @@ def fetch(url):
 
 
 def sampled_ips(source, content, max_prefixes, day):
-    if source == "cm":
+    if source in ("cm", "cleanip", "cleanip-hk", "cleanip-jp", "vvhan"):
+        if source == "vvhan":
+            payload = json.loads(content)
+            lines = [row["ip"] for row in payload["data"]["items"] if row.get("loss") == 0]
+        else:
+            lines = content.splitlines()
         result = []
-        for line in content.splitlines():
+        for line in lines:
             candidate = line.split("#", 1)[0].strip()
+            if source.startswith("cleanip"):
+                candidate, separator, port = candidate.rpartition(":")
+                allowed_ports = {"443"} if source == "cleanip" else {"443", "2053", "2083", "2087", "2096", "8443"}
+                if not separator or port not in allowed_ports:
+                    continue
             try:
                 ip = ipaddress.ip_address(candidate)
             except ValueError:
                 continue
-            if isinstance(ip, ipaddress.IPv4Address) and ip.is_global:
+            if isinstance(ip, ipaddress.IPv4Address) and ip.is_global and not ip.is_multicast:
                 result.append(str(ip))
         return list(dict.fromkeys(result))[:max_prefixes]
 
@@ -99,7 +114,8 @@ def main():
     ports = [int(port) for port in re.split(r"[,\s]+", args.ports.strip())]
     if not ports or any(port < 1 or port > 65535 for port in ports) or not (1 <= args.max_prefixes <= 512) or not (1 <= args.top_per_source <= 512) or not (0 < args.timeout <= 5) or not (1 <= args.threads <= 128):
         parser.error("invalid port or pool limits")
-    rows = select_candidates(SOURCES, ports, args.max_prefixes, args.top_per_source, args.timeout, args.threads, date.today().timetuple().tm_yday)
+    sources = [source for source in SOURCES if not source.startswith("cleanip-") or os.environ.get("CFOPT_GENERIC_REGIONAL") == "1"]
+    rows = select_candidates(sources, ports, args.max_prefixes, args.top_per_source, args.timeout, args.threads, date.today().timetuple().tm_yday)
     with open(args.output, "w", encoding="ascii", newline="\n") as output:
         for ip, port, source in rows:
             output.write(f"{ip},{port},{source}\n")
