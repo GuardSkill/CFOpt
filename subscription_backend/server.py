@@ -985,17 +985,17 @@ def custom_proxy(base, entry, name):
             'network': 'ws', 'ws-opts': {'path': base['path'], 'headers': {'Host': base.get('ws_host') or base['servername']}}}
 
 
-def rank_samples(rows, samples):
+def rank_samples(rows, samples, limit=10):
     ranked = []
     for row, times in zip(rows, samples):
         good = [t for t in times if t > 0]
         if good:
             ranked.append(dict(row, delays=times, misses=len(times)-len(good),
                                score=round((sum(good)/len(good) + max(good))/2, 1)))
-    return sorted(ranked, key=lambda r: (r['misses'], r['score'], -r['speed']))[:10]
+    return sorted(ranked, key=lambda r: (r['misses'], r['score'], -r['speed']))[:limit]
 
 
-def measure_entries(base, rows):
+def measure_entries(base, rows, limit=10):
     import subprocess
     import tempfile
     auth = secrets.token_hex(24)
@@ -1029,7 +1029,7 @@ def measure_entries(base, rows):
                     raise RuntimeError('Probe unavailable')
                 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                     rounds = [list(pool.map(delay, range(len(rows)))) for _ in range(2)]
-                return rank_samples(rows, zip(*rounds))
+                return rank_samples(rows, zip(*rounds), limit)
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -1209,7 +1209,10 @@ def refresh_domain_rankings(settings):
     rankings = {k: v for k, v in rankings.items() if k in keys}
     for base in active:
         key = ranking_key(settings, base)
-        best = measure_entries(base, rows)[:5]
+        measured = measure_entries(base, rows, len(rows))
+        peak_best = [e for e in measured if e.get('source') == 'CFOPT_PEAK'][:5]
+        rest = [e for e in measured if e.get('source') != 'CFOPT_PEAK']
+        best = (peak_best + rest)[:5]
         if not best:
             continue
         # Preserve a still-fresh full set during an isolated transient failure.
@@ -1244,7 +1247,10 @@ def refresh_rankings(settings):
     rankings = {k: v for k, v in rankings.items() if k in keys}
     complete = True
     for base in active:
-        best = measure_entries(base, rows)
+        measured = measure_entries(base, rows, len(rows))
+        peak_best = [e for e in measured if e.get('source') == 'CFOPT_PEAK'][:10]
+        rest = [e for e in measured if e.get('source') != 'CFOPT_PEAK']
+        best = (peak_best + rest)[:10]
         if len(best) < 10:
             complete = False
             continue
