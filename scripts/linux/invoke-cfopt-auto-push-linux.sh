@@ -125,6 +125,8 @@ HOT_MINE_PATH="$WORK_DIR/hot-mine-candidates.csv"
 CT_ENTRY_PATH="$WORK_DIR/ct-entry-candidates.csv"
 GENERIC_POOL_PATH="$WORK_DIR/generic-candidates.csv"
 GENERIC_POOL_SCRIPT="${GENERIC_POOL_SCRIPT:-$ROOT_DIR/scripts/generic_candidate_pool.py}"
+ENABLE_PEAK_ENTRY_POOL="${ENABLE_PEAK_ENTRY_POOL:-1}"
+PEAK_POOL_SCRIPT="${PEAK_POOL_SCRIPT:-$ROOT_DIR/scripts/peak_entry_pool.py}"
 CHANNEL_LATENCY_SCRIPT="${CHANNEL_LATENCY_SCRIPT:-$ROOT_DIR/scripts/channel_latency_pool.py}"
 DOMAIN_CANDIDATE_SCRIPT="${DOMAIN_CANDIDATE_SCRIPT:-$ROOT_DIR/scripts/domain_candidate_pool.py}"
 DOMAIN_WORK_ITEMS_PATH="$WORK_DIR/domain-work-items.csv"
@@ -1725,6 +1727,11 @@ main() {
   run_bestcf_probes
   build_combined_candidates
   filter_csv
+  if [[ "$ENABLE_PEAK_ENTRY_POOL" == "1" && -f "$PEAK_POOL_SCRIPT" && -s "$GENERIC_POOL_PATH" ]]; then
+    if ! python3 "$PEAK_POOL_SCRIPT" --generic "$GENERIC_POOL_PATH" --csv "$CSV_PATH"; then
+      log "WARN: Peak entry pool update failed; keeping existing CSV rows."
+    fi
+  fi
   # filter_csv already applies the rolling previous-node quota, per-country
   # Top N, minimum-count fallback, and final numbering. Running a second CSV
   # parser here is redundant and previously turned valid Linux results into an
