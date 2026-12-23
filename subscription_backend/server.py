@@ -61,7 +61,7 @@ async function loadStatus(){const msg=document.getElementById('status-message');
 document.getElementById('refresh-status')?.addEventListener('click',loadStatus);loadStatus();
 const nodeList=document.getElementById('custom-node-list');
 if(nodeList){
- const sync=()=>{const cards=[...nodeList.querySelectorAll('[data-node-card]')]; cards.forEach((card,i)=>card.querySelectorAll('[name]').forEach(input=>{input.name=input.name.replace(/_(?:NEW|\d+)$/,'_'+i)})); document.querySelector('[name=custom_node_count]').value=cards.length; document.getElementById('custom-node-add').disabled=cards.length>=64;};
+ const sync=()=>{const cards=[...nodeList.querySelectorAll('[data-node-card]')]; cards.forEach((card,i)=>card.querySelectorAll('[name]').forEach(input=>{input.name=input.name.replace(/_(?:NEW|[0-9]+)$/,'_'+i)})); document.querySelector('[name=custom_node_count]').value=cards.length; document.getElementById('custom-node-add').disabled=cards.length>=64;};
  document.getElementById('custom-node-add').addEventListener('click',()=>{nodeList.append(document.getElementById('custom-node-template').content.cloneNode(true));sync();nodeList.lastElementChild.querySelector('[name*="display_name"]').focus();});
  nodeList.addEventListener('click',e=>{const button=e.target.closest('[data-node-remove]');if(button&&nodeList.querySelectorAll('[data-node-card]').length>1){button.closest('[data-node-card]').remove();sync();}});
  sync();

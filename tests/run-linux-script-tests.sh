@@ -622,12 +622,12 @@ test_self_hosted_workflow_publishes_renamed_csvs() {
     || fail "Windows runner must select CTC_CD.csv or CMCC_CD.csv from the detected carrier"
   grep -q '\-NetworkIspFallback ChinaTelecom' "$workflow" \
     || fail "Chengdu runner must fall back to Telecom when all ISP probes are unavailable"
-  grep -q '\-ExpectedDirectGateway 192.168.0.1' "$workflow" \
-    || fail "Chengdu runner must require the primary direct gateway"
+  grep -Fq -- '-ExpectedDirectGateway $directGateway' "$workflow" && grep -Fq 'CFOPT_DIRECT_GATEWAY' "$workflow" && grep -Fq "192.168.0.1" "$workflow" \
+    || fail "Chengdu runner must verify the configured direct gateway with its LAN default"
   grep -q '\-RejectFakeIpDns' "$workflow" \
     || fail "Chengdu runner must reject OpenClash Fake-IP DNS"
-  ! grep -q -- '-DisableProxyipBest' "$workflow" \
-    || fail "Chengdu runner must update proxyip-best by default"
+  grep -q -- '-DisableProxyipBest' "$workflow" \
+    || fail "Windows CSV runner must avoid competing with the dedicated ProxyIP publisher"
   grep -q 'name: Use preinstalled Python' "$workflow" \
     || fail "Chengdu workflow must expose its preinstalled Python to ranking and BestCF probes"
   grep -q 'uses: actions/checkout@v5' "$workflow" \
@@ -684,8 +684,8 @@ test_focus_scopes_use_fast_download_profile() {
     || fail "Linux runner should enable the same-origin BestCF probe by default"
   grep -q '\[bool\]\$EnableBestCfProbe = \$true' "$ROOT_DIR/scripts/windows/Invoke-CFOptAutoPush.ps1" \
     || fail "Windows runner should enable the same-origin BestCF probe by default"
-  grep -q 'bestcf\.cmliussss\.hidns\.vip/__down?bytes=20000000' "$ROOT_DIR/scripts/linux/invoke-cfopt-auto-push-linux.sh" \
-    || fail "Linux runner should default to the BestCF same-origin download endpoint"
+  grep -Fq 'PROBE_ENDPOINT_PROVIDER="${PROBE_ENDPOINT_PROVIDER:-auto}"' "$ROOT_DIR/scripts/linux/invoke-cfopt-auto-push-linux.sh" && grep -q 'cloudflare-speed' "$ROOT_DIR/config/probe-endpoints.json" \
+    || fail "Linux runner should select a healthy paired identity/download endpoint from the registry"
 }
 
 test_candidate_pool_defaults_are_expanded_before_precheck() {
