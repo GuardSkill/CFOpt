@@ -1124,7 +1124,15 @@ def custom_domain_candidates(settings):
         try:
             host = endpoint(row['server'])
             try:
-                ipaddress.ip_address(host)
+                ip = ipaddress.ip_address(host)
+                if row.get('source') != 'CFOPT_PEAK':
+                    continue
+                if not ip.is_global or ip.is_multicast:
+                    continue
+                port = int(row['port'])
+                if port not in (443, 2053, 2083, 2087, 2096, 8443):
+                    continue
+                unique.setdefault((host, port), dict(row, server=host, port=port))
                 continue
             except ValueError:
                 pass
@@ -1219,7 +1227,12 @@ def refresh_rankings(settings):
     rows, failed = custom_candidates(settings)
     public, public_failed = public_custom_candidates()
     failed += public_failed
-    candidates = {(r['server'], r['port']): r for r in rows[:128]}
+    candidates = {}
+    for row in rows:
+        if row.get('source') == 'CFOPT_PEAK':
+            candidates[(row['server'], row['port'])] = row
+    for row in rows[:128]:
+        candidates.setdefault((row['server'], row['port']), row)
     for row in public:
         candidates.setdefault((row['server'], row['port']), row)
     rows = list(candidates.values())
