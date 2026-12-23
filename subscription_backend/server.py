@@ -945,7 +945,8 @@ def custom_candidates(settings):
                 except (ValueError, TypeError, KeyError, AttributeError):
                     continue
                 entry = dict(server=str(ip), port=port, latency=latency, speed=speed,
-                             region=region or '未知', source=source['name'])
+                             region=region or '未知', source=source['name'],
+                             peak='PK#' in str(row.get('城市', '')))
                 key = (str(ip), port)
                 if key not in unique or csv_rank(entry, settings) < csv_rank(unique[key], settings):
                     unique[key] = entry
@@ -1112,7 +1113,8 @@ def custom_domain_candidates(settings):
                 if record.get('TLS', '').lower() == 'true':
                     rows.append(dict(server=record['IP地址'], port=int(record['端口']),
                                      latency=float(record['平均延迟']), speed=float(record['下载速度(MB/s)']),
-                                     region=country(record['城市']) or '未知', source=source['name']))
+                                     region=country(record['城市']) or '未知', source=source['name'],
+                                     peak='PK#' in str(record.get('城市', ''))))
         except (OSError, ValueError, KeyError, TypeError):
             continue
     try:
@@ -1125,7 +1127,7 @@ def custom_domain_candidates(settings):
             host = endpoint(row['server'])
             try:
                 ip = ipaddress.ip_address(host)
-                if row.get('source') != 'CFOPT_PEAK':
+                if not row.get('peak') and row.get('source') != 'CFOPT_PEAK':
                     continue
                 if not ip.is_global or ip.is_multicast:
                     continue
@@ -1210,8 +1212,8 @@ def refresh_domain_rankings(settings):
     for base in active:
         key = ranking_key(settings, base)
         measured = measure_entries(base, rows, len(rows))
-        peak_best = [e for e in measured if e.get('source') == 'CFOPT_PEAK'][:5]
-        rest = [e for e in measured if e.get('source') != 'CFOPT_PEAK']
+        peak_best = [e for e in measured if e.get('peak') or e.get('source') == 'CFOPT_PEAK'][:5]
+        rest = [e for e in measured if not (e.get('peak') or e.get('source') == 'CFOPT_PEAK')]
         best = (peak_best + rest)[:5]
         if not best:
             continue
@@ -1232,7 +1234,7 @@ def refresh_rankings(settings):
     failed += public_failed
     candidates = {}
     for row in rows:
-        if row.get('source') == 'CFOPT_PEAK':
+        if row.get('peak') or row.get('source') == 'CFOPT_PEAK':
             candidates[(row['server'], row['port'])] = row
     for row in rows[:128]:
         candidates.setdefault((row['server'], row['port']), row)
@@ -1248,8 +1250,8 @@ def refresh_rankings(settings):
     complete = True
     for base in active:
         measured = measure_entries(base, rows, len(rows))
-        peak_best = [e for e in measured if e.get('source') == 'CFOPT_PEAK'][:10]
-        rest = [e for e in measured if e.get('source') != 'CFOPT_PEAK']
+        peak_best = [e for e in measured if e.get('peak') or e.get('source') == 'CFOPT_PEAK'][:10]
+        rest = [e for e in measured if not (e.get('peak') or e.get('source') == 'CFOPT_PEAK')]
         best = (peak_best + rest)[:10]
         if len(best) < 10:
             complete = False
