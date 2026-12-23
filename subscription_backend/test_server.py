@@ -42,10 +42,12 @@ class BuilderTests(unittest.TestCase):
         codes = ['DE', 'GB', 'HK', 'JP', 'KR', 'SG', 'TW', 'US']
         ordinary = [{'name': f'{server.FLAGS[c]} {c} [CD#01 20MB/s]', 'servername': 'a.example',
                      'ws-opts': {'path': '/ranking/out.html?ed=2560&x=1', 'headers': {'Host': 'a.example'}}} for c in codes]
+        ordinary.append({'name': '🇸🇬 SG [PK#01 10.0MB/s]', 'servername': 'a.example',
+                         'ws-opts': {'path': '/ranking/out.html?ed=2560&x=1', 'headers': {'Host': 'a.example'}}})
         text = '\n'.join('8.8.8.8:443#' + c for c in ['IE', 'AT', 'HK', 'JP', 'KR', 'SG', 'TW', 'US'])
         with tempfile.TemporaryDirectory() as directory, patch.object(server, 'ROOT', Path(directory)), patch.object(server, 'fetch', return_value=text.encode()):
             nodes, stats = server.add_chains({'proxyip_enabled': True}, ordinary)
-            self.assertEqual(stats['chain_nodes'], 9)
+            self.assertEqual(stats['chain_nodes'], 10)
             for n in nodes:
                 if '↪' in n['name'] or '→' in n['name']:
                     self.assertEqual(n['ws-opts']['path'], '/ranking/out.html/proxyip=8.8.8.8:443?ed=2560&x=1')
