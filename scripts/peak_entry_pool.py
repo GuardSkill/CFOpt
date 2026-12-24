@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""Benchmark classic Cloudflare anycast (AS13335) entries and append the
-evening-peak top 10 as PK# rows to the published CTC_CD CSV.
-
-Runs inside the cfopt netns (direct Chengdu Telecom path). Candidate list is
-the generic-candidates.csv produced by generic_candidate_pool.py; only
-generic-as13335 rows are used. Two-round download speed via
-speed.cloudflare.com; rows ranked by min speed, then latency/jitter.
-"""
+"""Select distinct Cloudflare endpoints for Peak groups."""
 import argparse
 import csv
 import io
+import ipaddress
 import os
 import socket
 import statistics
@@ -17,79 +11,75 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-DL_URL = "https://speed.cloudflare.com:%d/__down?bytes=20000000"
 DL_HOST = "speed.cloudflare.com"
-MAX_DL = 80
+PORTS = {443, 2053, 2083, 2087, 2096, 8443}
+COLOS = {"SIN": "SG", "HKG": "HK", "NRT": "JP", "KIX": "JP", "FUK": "JP",
+         "OKA": "JP", "ICN": "KR", "TPE": "TW", "KHH": "TW"}
 
 
 def tcp_probe(item):
-    ip, port = item
-    times, ok = [], 0
-    for _ in range(3):
-        s = socket.socket()
-        s.settimeout(0.8)
-        t0 = time.perf_counter()
-        try:
-            s.connect((ip, port))
-            ok += 1
-            times.append((time.perf_counter() - t0) * 1000)
-        except Exception:
-            pass
-        finally:
-            s.close()
-    mean = statistics.mean(times) if times else 9999
-    jit = statistics.stdev(times) if len(times) > 1 else 0
-    return ip, port, ok, mean, jit
+    ip, ports = item
+    for port in sorted(ports, key=lambda p: (p != 443, p))[:2]:
+        times = []
+        for _ in range(4):
+            start = time.monotonic()
+            try:
+                with socket.create_connection((ip, port), timeout=1):
+                    times.append((time.monotonic() - start) * 1000)
+            except OSError:
+                break
+        if len(times) == 4 and statistics.mean(times) <= 180:
+            return ip, port, statistics.mean(times), statistics.stdev(times)
+    return None
 
 
-def download(ip, port, secs=2.5):
-    cmd = ["curl", "-sk", "--resolve", "%s:%d:%s" % (DL_HOST, port, ip),
-           "--max-time", str(secs), "-o", "/dev/null", "-w", "%{speed_download} %{http_code}",
-           DL_URL % port]
+def check_entry(item):
+    ip, port, latency, jitter = item
+    cmd = ["curl", "--noproxy", "*", "-fsS", "--connect-timeout", "3", "--max-time", "8",
+           "--resolve", f"{DL_HOST}:{port}:{ip}"]
+    url = f"https://{DL_HOST}:{port}/"
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=secs + 2)
-        parts = (p.stdout or "").strip().split()
-        if len(parts) >= 2 and parts[1] == "200":
-            return float(parts[0]) / 1024 / 1024
-    except Exception:
-        pass
-    return 0.0
-
-
-def dl_both(item):
-    ip, port = item[0], item[1]
-    return ip, port, download(ip, port), download(ip, port)
+        trace = subprocess.run(cmd + [url + "cdn-cgi/trace"], capture_output=True, text=True, check=True)
+        colo = next((line[5:] for line in trace.stdout.splitlines() if line.startswith("colo=")), "")
+        if colo not in COLOS:
+            return None
+        speeds = []
+        for _ in range(2):
+            result = subprocess.run(cmd + [url + "__down?bytes=524288", "-o", "/dev/null",
+                                          "-w", "%{http_code} %{size_download} %{speed_download}"],
+                                    capture_output=True, text=True, check=True)
+            status, size, speed = result.stdout.split()
+            if status != "200" or int(size) != 524288:
+                return None
+            speeds.append(float(speed) / 1_000_000)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return None
+    if min(speeds) < 0.5:
+        return None
+    return dict(ip=ip, port=port, colo=colo, lat=latency, jit=jitter,
+                min=min(speeds), avg=statistics.mean(speeds))
 
 
 def select_peak(generic_path, top_n):
-    cands = set()
-    with open(generic_path, encoding="ascii", newline="") as f:
-        for row in csv.reader(f):
-            if len(row) >= 3 and row[2] == "generic-as13335":
-                try:
-                    port = int(row[1])
-                except ValueError:
-                    continue
-                if 1 <= port <= 65535:
-                    cands.add((row[0].strip(), port))
-    if not cands:
-        return []
-    with ThreadPoolExecutor(64) as ex:
-        probes = list(ex.map(tcp_probe, sorted(cands)))
-    passed = [p for p in probes if p[2] >= 2 and p[3] <= 250]
-    passed.sort(key=lambda p: p[3])
-    passed = passed[:MAX_DL]
-    if not passed:
-        return []
-    with ThreadPoolExecutor(16) as ex:
-        speeds = {(ip, port): (a, b) for ip, port, a, b in ex.map(dl_both, passed)}
-    rows = []
-    for ip, port, ok, mean, jit in passed:
-        a, b = speeds.get((ip, port), (0.0, 0.0))
-        if a <= 0 or b <= 0:
-            continue
-        rows.append({"ip": ip, "port": port, "lat": mean, "jit": jit, "min": min(a, b), "avg": (a + b) / 2})
-    rows.sort(key=lambda r: (-r["min"], r["jit"], r["lat"]))
+    candidates = {}
+    with open(generic_path, encoding="ascii", newline="") as stream:
+        for row in csv.reader(stream):
+            if len(row) < 3 or not row[2].startswith("generic-"):
+                continue
+            try:
+                ip = ipaddress.IPv4Address(row[0].strip())
+                port = int(row[1])
+            except ValueError:
+                continue
+            if ip.is_global and not ip.is_multicast and port in PORTS:
+                candidates.setdefault(str(ip), set()).add(port)
+    with ThreadPoolExecutor(20) as pool:
+        passed = [p for p in pool.map(tcp_probe, candidates.items()) if p]
+    passed.sort(key=lambda p: (p[2], p[3], p[0]))
+    with ThreadPoolExecutor(4) as pool:
+        rows = [row for row in pool.map(check_entry, passed[:65]) if row]
+    print(f"Peak: {len(candidates)} unique IPs, {len(passed)} passed TCP, {len(rows)} passed downloads")
+    rows.sort(key=lambda r: (-r["min"], r["lat"], r["jit"]))
     return rows[:top_n]
 
 
@@ -100,13 +90,15 @@ def merge_into_csv(csv_path, peak_rows):
     if not lines:
         return
     header = lines[0]
-    kept = [line for line in lines[1:] if line.strip() and "PK#" not in line]
+    selected = {(r["ip"], str(r["port"])) for r in peak_rows}
+    kept = [line for line in lines[1:] if line.strip() and "PK#" not in line
+            and tuple(line.split(",", 2)[:2]) not in selected]
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(["IP地址", "端口", "数据中心", "城市", "TLS", "已发送", "已接收", "丢包率", "平均延迟", "下载速度(MB/s)"])
     for i, r in enumerate(peak_rows, 1):
-        w.writerow([r["ip"], r["port"], "SIN", "SG [PK#%02d %.1fMB/s]" % (i, r["avg"]),
-                    "true", 2, 2, 0, "%.2f" % r["lat"], "%.2f" % r["avg"]])
+        w.writerow([r["ip"], r["port"], r["colo"], "%s [PK#%02d %.1fMB/s]" % (COLOS[r["colo"]], i, r["avg"]),
+                    "true", 4, 4, 0, "%.2f" % r["lat"], "%.2f" % r["avg"]])
     new_rows = out.getvalue().splitlines()[1:]
     tmp = csv_path + ".peak.tmp"
     with open(tmp, "w", encoding="utf-8", newline="") as f:
@@ -122,7 +114,7 @@ def main():
     args = ap.parse_args()
     rows = select_peak(args.generic, args.top)
     if not rows:
-        print("peak_entry_pool: no qualifying AS13335 entries; keeping CSV unchanged")
+        print("peak_entry_pool: no qualifying entries; keeping CSV unchanged")
         return 1
     merge_into_csv(args.csv, rows)
     print("peak_entry_pool: appended %d PK# rows: %s" % (

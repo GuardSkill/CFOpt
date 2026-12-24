@@ -55,6 +55,12 @@ class BuilderTests(unittest.TestCase):
             routing = server.compile_ini(ini, lambda url: 'DOMAIN-SUFFIX,example.com')
             groups, empty = server.make_groups(routing['definitions'], nodes)
             self.assertEqual(empty, [])
+            by_name = {g['name']: g['proxies'] for g in groups}
+            self.assertEqual(by_name['Peak Pool'], [ordinary[-1]['name']])
+            self.assertEqual(by_name['Peak Proxy'], [n['name'] for n in nodes if '↪ [PK#' in n['name']])
+            for group in ('Twitter', 'Steam', 'Discord'):
+                self.assertIn('Peak Pool', by_name[group])
+                self.assertIn('JP Pool', by_name[group])
             for g in groups:
                 if 'Pool' in g['name'] or '↪' in g['name']:
                     self.assertTrue(any(n['name'] in g['proxies'] for n in nodes), g['name'])
@@ -161,6 +167,29 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(next(g for g in groups if g['name'] == 'JP Pool')['proxies'], ['JP [test]'])
         self.assertEqual(next(g for g in groups if g['name'] == 'Chain')['proxies'], ['REJECT'])
         self.assertEqual(empty, ['Chain'])
+
+    def test_custom_only_excludes_social_and_game_policies(self):
+        settings = {'rule_template_url': 'https://rules.example/a', 'rule_cache_seconds': 300}
+        ini = """[custom]
+ruleset=Steam,[]DOMAIN-SUFFIX,chat.steamcontent.com
+ruleset=Twitter,[]DOMAIN-SUFFIX,x.com
+ruleset=Discord,[]IP-CIDR,192.0.2.0/24,no-resolve
+ruleset=Proxy,[]DOMAIN,steam.example
+ruleset=Proxy,[]FINAL
+custom_proxy_group=Proxy`select`[]Twitter`[]Steam`[]Discord`.*
+custom_proxy_group=Twitter`select`[]DIRECT
+custom_proxy_group=Steam`select`[]DIRECT
+custom_proxy_group=Discord`select`[]DIRECT"""
+        nodes = [{'name': 'test'}]
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)), \
+                patch.object(server, 'fetch', return_value=ini.encode()):
+            for _ in range(2):
+                groups, rules, _ = server.custom_routing(settings, nodes)
+                self.assertEqual([group['name'] for group in groups], ['Proxy'])
+                self.assertEqual(rules, ['DOMAIN,steam.example,Proxy', 'MATCH,Proxy'])
+            groups, rules, _ = server.remote_routing(settings, nodes)
+            self.assertEqual([group['name'] for group in groups], ['Proxy', 'Twitter', 'Steam', 'Discord'])
+            self.assertEqual(len(rules), 5)
 
     def test_last_good_remote_rules_and_url_isolation(self):
         c = {'rule_template_url': 'https://rules.example/a'}
@@ -284,6 +313,17 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(page.count('name="csrf_token"'), 2)
         self.assertIn('value="probe"', page)
         self.assertIn('value="custom"', page)
+
+    def test_peak_selection_keeps_unique_stable_entries_and_regular_ips(self):
+        ranked = [dict(server=f'192.0.2.{i}', port=443, peak=True, misses=0) for i in range(1, 11)]
+        ranked.insert(0, dict(server='192.0.2.20', port=443, peak=True, misses=1))
+        ranked.insert(2, dict(server='192.0.2.1', port=8443, peak=True, misses=0))
+        ranked.extend(dict(server=f'198.51.100.{i}', port=443, peak=False) for i in range(1, 8))
+        chosen = server.select_custom_ips(ranked)
+        self.assertEqual(len(chosen), 10)
+        self.assertEqual(len({r['server'] for r in chosen}), 10)
+        self.assertEqual(sum(r['peak'] for r in chosen), 5)
+        self.assertTrue(all(not r.get('misses') for r in chosen))
 
     def test_filter_slow_entries_keeps_regions_and_numbering(self):
         speeds = [('a','JP',v) for v in [0,1,3,2,0.2]] + [('b','JP',0), ('a','HK',0)]

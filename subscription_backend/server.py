@@ -492,7 +492,8 @@ def custom_admin_page(c):
         page += (f'<details><summary>{label} · {stamp} 北京时间 · 查看两轮实测</summary>'
                  '<table><tr><th>编号</th><th>入口</th><th>第一轮</th><th>第二轮</th></tr>')
         for i, entry in enumerate(snapshot['entries']):
-            page += f'<tr><td>{i:02d}</td><td>{html.escape(entry["region"])}</td>'
+            marker = 'Peak ' if entry.get('peak') else ''
+            page += f'<tr><td>{marker}{i:02d}</td><td>{html.escape(entry["region"])}</td>'
             for delay in entry['delays']:
                 page += '<td>' + (f'{delay} ms' if delay else '超时') + '</td>'
             page += '</tr>'
@@ -956,7 +957,7 @@ def custom_candidates(settings):
 
 
 def csv_rank(row, settings):
-    return (row['speed'] <= settings['speed_threshold'], row['speed'] < 1,
+    return (not row.get('peak'), row['speed'] <= settings['speed_threshold'], row['speed'] < 1,
             row['latency'], -row['speed'], row['server'], row['port'])
 
 
@@ -1126,15 +1127,7 @@ def custom_domain_candidates(settings):
         try:
             host = endpoint(row['server'])
             try:
-                ip = ipaddress.ip_address(host)
-                if not row.get('peak') and row.get('source') != 'CFOPT_PEAK':
-                    continue
-                if not ip.is_global or ip.is_multicast:
-                    continue
-                port = int(row['port'])
-                if port not in (443, 2053, 2083, 2087, 2096, 8443):
-                    continue
-                unique.setdefault((host, port), dict(row, server=host, port=port))
+                ipaddress.ip_address(host)
                 continue
             except ValueError:
                 pass
@@ -1156,6 +1149,8 @@ def custom_domain_candidates(settings):
                 break
             try:
                 host = endpoint(row['server'])
+                if row.get('peak'):
+                    continue
                 port = int(row['port'])
                 addresses = {ipaddress.ip_address(info[4][0]) for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
                 if addresses and all(ip.is_global and not ip.is_multicast for ip in addresses):
@@ -1212,9 +1207,7 @@ def refresh_domain_rankings(settings):
     for base in active:
         key = ranking_key(settings, base)
         measured = measure_entries(base, rows, len(rows))
-        peak_best = [e for e in measured if e.get('peak') or e.get('source') == 'CFOPT_PEAK'][:5]
-        rest = [e for e in measured if not (e.get('peak') or e.get('source') == 'CFOPT_PEAK')]
-        best = (peak_best + rest)[:5]
+        best = measured[:5]
         if not best:
             continue
         # Preserve a still-fresh full set during an isolated transient failure.
@@ -1226,6 +1219,27 @@ def refresh_domain_rankings(settings):
         temp.write_text(json.dumps(rankings), encoding='utf-8')
         os.chmod(temp, 0o600)
         os.replace(temp, ROOT / 'custom-domain-rankings.json')
+
+
+def select_custom_ips(ranked):
+    # Keep stable Peak entries visible without crowding out faster ordinary IPs.
+    peak = []
+    for row in ranked:
+        if row.get('peak') and not row.get('misses') and all(r['server'] != row['server'] for r in peak):
+            peak.append(row)
+            if len(peak) == 5:
+                break
+    chosen = list(peak)
+    used = {r['server'] for r in chosen}
+    for row in ranked:
+        if len(chosen) == 10:
+            break
+        if row['server'] not in used and not row.get('peak'):
+            chosen.append(row)
+            used.add(row['server'])
+    if len(chosen) < 10:
+        chosen.extend(r for r in ranked if r not in chosen)
+    return chosen[:10]
 
 
 def refresh_rankings(settings):
@@ -1250,9 +1264,7 @@ def refresh_rankings(settings):
     complete = True
     for base in active:
         measured = measure_entries(base, rows, len(rows))
-        peak_best = [e for e in measured if e.get('peak') or e.get('source') == 'CFOPT_PEAK'][:10]
-        rest = [e for e in measured if not (e.get('peak') or e.get('source') == 'CFOPT_PEAK')]
-        best = (peak_best + rest)[:10]
+        best = select_custom_ips(measured)
         if len(best) < 10:
             complete = False
             continue
@@ -1322,6 +1334,9 @@ def refresh_custom_rules(url, ttl, snapshot):
         RULE_REFRESH.release()
 
 
+CUSTOM_EXCLUDED_POLICIES = frozenset({'Twitter', 'Steam', 'Discord'})
+
+
 def custom_routing(settings, nodes):
     url = settings['rule_template_url']
     ttl = settings['rule_cache_seconds']
@@ -1334,9 +1349,11 @@ def custom_routing(settings, nodes):
             threading.Thread(target=refresh_custom_rules, args=(url, ttl, snapshot), daemon=True).start()
     else:
         routing = update_custom_rules(url, ttl, snapshot)
-    policies = set(routing.get('policies', []))
+    # Apply the custom policy to both fresh and cached copies of the shared INI.
+    active_policies = [p for p in routing.get('policies', []) if p not in CUSTOM_EXCLUDED_POLICIES]
+    policies = set(active_policies)
     ordered = [parts[0] for parts in routing['definitions'] if parts[0] in policies]
-    ordered.extend(policy for policy in routing.get('policies', []) if policy not in ordered and policy not in ('DIRECT', 'REJECT'))
+    ordered.extend(policy for policy in active_policies if policy not in ordered and policy not in ('DIRECT', 'REJECT'))
     names = [node['name'] for node in nodes]
     groups = []
     for name in ordered:
@@ -1352,9 +1369,12 @@ def custom_routing(settings, nodes):
     def rule_policy(rule):
         parts = rule.split(',')
         return parts[1] if parts[0] in ('MATCH', 'FINAL') else parts[2]
-    if any(rule_policy(rule) not in valid for rule in routing['rules']):
+    rules = [rule for rule in routing['rules'] if rule_policy(rule) not in CUSTOM_EXCLUDED_POLICIES]
+    if not rules or not rules[-1].startswith('MATCH,'):
+        raise ValueError('Missing final custom rule')
+    if any(rule_policy(rule) not in valid for rule in rules):
         raise ValueError('Custom routing contains an unavailable policy')
-    return groups, routing['rules'], stale
+    return groups, rules, stale
 
 
 def build_custom(c):
@@ -1377,13 +1397,15 @@ def build_custom(c):
             if fallback is None:
                 fallback, errors = custom_candidates(settings)
                 failed.update(errors)
-            entries = fallback[:10]
+            entries = select_custom_ips(fallback)
             method = 'CSV 回退'
         if len(entries) < 10:
             raise ValueError('Not enough custom endpoints')
-        nodes.extend(custom_proxy(base, r, f'{label}-{slot:02d}') for slot, r in enumerate(entries))
+        for slot, row in enumerate(entries):
+            marker = '-Peak' if row.get('peak') else ''
+            nodes.append(custom_proxy(base, row, f'{label}{marker}-{slot:02d}'))
         domain_snapshot = domain_rankings.get(ranking_key(settings, base), {})
-        domains = domain_snapshot.get('entries', [])[:5] if time.time() - domain_snapshot.get('timestamp', 0) < 7200 else []
+        domains = [r for r in domain_snapshot.get('entries', []) if not r.get('peak')][:5] if time.time() - domain_snapshot.get('timestamp', 0) < 7200 else []
         nodes.extend(custom_proxy(base, r, f'{label}-域名-{slot:02d}') for slot, r in enumerate(domains))
         selected_status.append(dict(region=label + ' ' + method, count=len(entries) + len(domains),
                                     entries=entries + domains))
@@ -1470,7 +1492,7 @@ def build(c, isp='', region='', seed='', output_style=''):
                 speed = float(row.get('下载速度(MB/s)', ''))
             except (TypeError, ValueError):
                 speed = None
-            speeds.append((source['name'], code, speed))
+            speeds.append((source['name'], '' if 'PK#' in label else code, speed))
     floor = float(os.environ.get('CFOPT_SUB_MIN_MBPS', '0'))
     if floor > 0:
         nodes = filter_slow_entries(nodes, speeds, floor)

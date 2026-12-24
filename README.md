@@ -33,6 +33,10 @@ GITHUB_TOKEN_CFOPT="你的 GitHub token" FORCE=1 TARGET_PATH=CMCC_BJ.csv ./scrip
 ### 输出文件
 
 
+### Peak 优选
+
+Linux 的 Peak 测速使用通用候选池，按 IP 去重。四次 TCP 连接全部成功且平均延迟不超过 180 ms 后，核验 Cloudflare 数据中心并进行两次 512 KiB 下载。两轮均达到 0.5 MB/s 的入口按较慢一轮速度排序，最多发布 10 条 PK# 记录。Peak Pool 使用直接入口，Peak Proxy 使用对应的 ProxyIP 链式节点。普通订阅的速度过滤不再重复过滤 Peak 记录。
+
 ### 通用测速配置
 
 Linux 与 Windows 均可指定仓库、分支、CSV 目标文件、地区、端口与测试参数。域名采样默认跟随 CFST 延迟采样次数，发布筛选要求零丢包。成都电信 OpenWrt 示例默认北京时间 19:00、四次采样、HK/JP 优先 ≤180 ms、地区域名和 IP 候选扩展；不足时保留零丢包的最低数量备用节点。

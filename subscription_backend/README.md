@@ -9,10 +9,10 @@
 - 从 `proxyip-best.txt` 生成国家 ProxyIP 链式节点；
 - 在可视化后台管理配置和订阅文件名。
 - EdgeTunnel 订阅可开启“随机 WS 路径”：每次生成时为每个节点增加 1～3 段随机目录，保留原路径、ProxyIP 和查询参数；自建节点始终保留配置的固定 Path。
-- 自建订阅合并所有地区 CSV 和 CleanIP、VVHan 公共 Anycast 候选，按 IP 和端口去重。每个出口单独选择 10 个 IP 入口（00 到 09）和最多 5 个域名入口（域名-00 到 04）。域名候选来自 CFOpt 测速 CSV 和可选的本地实测候选文件 custom-domain-candidates.json，独立复测并排名。候选不足时，从可配置的公共域名列表轮换抽样补充，并保留最近实测成功的域名。例如基础名 edge-jp 会生成 🇯🇵JP · edge-00，国旗表示出口。编号表示当前排名，更新订阅后同一编号可能换入口。
+- 自建订阅合并所有地区 CSV 和 CleanIP、VVHan 公共 Anycast 候选，按 IP 和端口去重。每个出口单独选择 10 个 IP 入口（00 到 09，优先保留最多 5 个两轮均成功的 Peak 入口）和最多 5 个域名入口（域名-00 到 04）。域名候选来自 CFOpt 测速 CSV 和可选的本地实测候选文件 custom-domain-candidates.json，独立复测并排名。候选不足时，从可配置的公共域名列表轮换抽样补充，并保留最近实测成功的域名。例如基础名 edge-jp 会生成 🇯🇵JP · edge-00，国旗表示出口。编号表示当前排名，更新订阅后同一编号可能换入口。
 - 公共镜像内置校验 SHA256 的 Mihomo v1.19.35 linux/amd64 探测内核（[上游发行版及源码](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35)）。如需使用自有内核，可将可信的 Linux Mihomo 可执行文件以只读卷挂载到容器内 /opt/mihomo-probe，设置环境变量 CFOPT_PROBE_BIN=/opt/mihomo-probe。内核仅在容器回环地址运行独立控制器。每个出口测试最多 128 个 CSV 候选，以及最多 40 个 VVHan 和 32 个 CleanIP IPv4（去重）；CSV 下载速度达标者优先入围。通过真实 VLESS 链路两次请求 https://www.gstatic.com/generate_204，单次超时 5 秒。优先两轮成功，再按平均延迟和最慢一次延迟的均值升序排列。北京时间 19 点至午夜约每 15 分钟复测，其他时间约一小时。少于 10 个有效入口时保留上次结果，超过两小时或没有内核时按 CSV 选点。管理页可展开查看两轮数据，也可手动复测已保存的出口。若容器访问公开 API 不稳定，可在 NAS 宿主机每 10 分钟执行 `sh refresh-public-feeds.sh /path/to/data`，容器优先使用 15 分钟内的缓存；接口失败后最多使用两小时。
 - 普通订阅可设置 CFOPT_SUB_MIN_MBPS（单位 MB/s，默认 0）。每个来源每个地区保留速度最高的三个可用入口，其余低于阈值的入口不生成普通和链式节点。CSV 请求失败时最多沿用两小时内的快照。
-- 自建节点订阅沿用远程 INI 的域名/IP 分流规则，但不复制国家 Pool 或 `url-test`。规则涉及的每个业务组均为手动 `select`，直接提供生成节点和 `DIRECT`；固定槽位名称不包含 IP、延迟或速度，CSV 更新不会因为改名而丢失 Clash 的组选择。
+- 自建节点订阅沿用远程 INI 的域名/IP 分流规则，排除 Twitter、Steam、Discord 及其专用规则，但不复制国家 Pool 或 `url-test`。规则涉及的每个业务组均为手动 `select`，直接提供生成节点和 `DIRECT`；固定槽位名称不包含 IP、延迟或速度，CSV 更新不会因为改名而丢失 Clash 的组选择。
 - 将 UsagePanel 请求次数通过 `Subscription-Userinfo` 映射到 Clash Party 的流量卡片；默认 1000 次代表 1 KB，所以 70 万次显示为 700 KB。该数值表示请求额度，不是真实网络流量。
 - 新订阅链接使用 `/admin/sub/<token>/<ISP>/<style>` 路径式路由，以兼容只转发 `/admin*` 的反向代理；旧的 `/sub?token=...` 地址仍兼容。
 
