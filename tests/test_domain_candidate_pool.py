@@ -13,6 +13,16 @@ spec.loader.exec_module(pool)
 
 
 class DomainCandidatePoolTests(unittest.TestCase):
+    def test_default_supplements_do_not_override_other_feeds_or_ports(self):
+        lines = ["www.wto.org:8443", "example.com"]
+        self.assertEqual(list(pool.domain_inputs(lines, "https://example.org/feed", [443])), lines)
+        self.assertEqual(list(pool.domain_inputs(lines, pool.BESTCF_URL, [8443])), lines)
+        extra = list(pool.domain_inputs(lines, pool.BESTCF_URL, [443, 8443]))
+        self.assertEqual(extra[:2], lines)
+        self.assertNotIn("www.wto.org:443", extra)
+        self.assertIn("cloudflare.182682.xyz:443", extra)
+        self.assertEqual(len(extra), 31)
+
     def test_parse_domain_accepts_hostname_and_optional_port(self):
         self.assertEqual(pool.parse_domain("openai.com"), ("openai.com", None))
         self.assertEqual(pool.parse_domain("www.example.com:8443 # note"), ("www.example.com", 8443))

@@ -179,6 +179,24 @@ def write_work_items(workdir, selected):
     return manifest_rows
 
 
+BESTCF_URL = "https://raw.githubusercontent.com/cmliu/CF-Pages-BestCF/main/cf_domains.txt"
+
+
+def domain_inputs(lines, url, ports):
+    """Keep user feeds independent. Append launcher hosts on their published port."""
+    yield from lines
+    if url != BESTCF_URL or 443 not in ports:
+        return
+    extras = pathlib.Path(__file__).with_name("launcher_domains.txt")
+    if extras.is_file():
+        seen = {parse_domain(line)[0] for line in lines}
+        for line in extras.read_text(encoding="ascii").splitlines():
+            host, _ = parse_domain(line)
+            if host and host not in seen:
+                seen.add(host)
+                yield host + ":443"
+
+
 def run(args):
     request = urllib.request.Request(args.url, headers={"User-Agent": "CFOpt-DomainPool"})
     with urllib.request.urlopen(request, timeout=max(10, args.timeout * 4)) as response:
@@ -189,7 +207,7 @@ def run(args):
     rotation = args.rotation or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
     candidates = []
     seen = set()
-    for line in lines:
+    for line in domain_inputs(lines, args.url, ports):
         host, explicit_port = parse_domain(line)
         if not host or host in seen:
             continue
