@@ -15,7 +15,6 @@ from datetime import date
 
 
 SOURCES = {
-    "cm": "https://cf.090227.xyz/cmcc",
     "cleanip": "https://cleanip.io/api/cf-best-ip?format=txt",
     "cleanip-hk": "https://cleanip.io/api/cf-best-ip?region=HK&count=50&format=txt",
     "cleanip-jp": "https://cleanip.io/api/cf-best-ip?region=JP&count=50&format=txt",
@@ -32,7 +31,7 @@ def fetch(url):
 
 
 def sampled_ips(source, content, max_prefixes, day):
-    if source in ("cm", "cleanip", "cleanip-hk", "cleanip-jp", "vvhan"):
+    if source in ("cleanip", "cleanip-hk", "cleanip-jp", "vvhan"):
         if source == "vvhan":
             payload = json.loads(content)
             lines = [row["ip"] for row in payload["data"]["items"] if row.get("loss") == 0]

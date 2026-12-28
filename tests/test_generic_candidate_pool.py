@@ -12,9 +12,9 @@ spec.loader.exec_module(pool)
 
 
 class GenericCandidatePoolTests(unittest.TestCase):
-    def test_cm_only_accepts_public_ipv4_and_removes_duplicates(self):
-        content = "104.17.63.208#CF 移动优选\n104.17.63.208\n::1\n127.0.0.1\ninvalid\n198.41.208.237#CM"
-        self.assertEqual(pool.sampled_ips("cm", content, 5, 1), ["104.17.63.208", "198.41.208.237"])
+    def test_retired_source_is_not_requested(self):
+        self.assertNotIn("cm", pool.SOURCES)
+        self.assertIn("vvhan", pool.SOURCES)
 
     def test_cleanip_and_vvhan_feed_formats(self):
         text = "104.18.35.36:443#CleanIP | 43ms\n104.18.35.36:443\n127.0.0.1:443\n[::1]:443\n1.1.1.1:80"
@@ -34,13 +34,13 @@ class GenericCandidatePoolTests(unittest.TestCase):
         self.assertNotEqual(pool.sampled_ips("as13335", content, 2, 2), pool.sampled_ips("as13335", content, 2, 1))
 
     def test_tcp_top_is_per_source_and_port_without_country(self):
-        with patch.object(pool, "fetch", return_value="104.17.63.208\n198.41.208.237"), patch.object(
+        with patch.object(pool, "fetch", return_value="104.17.63.208:443\n198.41.208.237:443"), patch.object(
             pool, "tcp_latency", side_effect=lambda ip, port, timeout: 1 if ip == "198.41.208.237" else 10
         ):
-            rows = pool.select_candidates(["cm"], [443, 2053], 10, 1, 0.1, 2, 1)
+            rows = pool.select_candidates(["cleanip"], [443, 2053], 10, 1, 0.1, 2, 1)
         self.assertEqual(rows, [
-            ("198.41.208.237", 443, "generic-cm"),
-            ("198.41.208.237", 2053, "generic-cm"),
+            ("198.41.208.237", 443, "generic-cleanip"),
+            ("198.41.208.237", 2053, "generic-cleanip"),
         ])
 
 

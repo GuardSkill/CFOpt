@@ -704,6 +704,8 @@ test_candidate_pool_defaults_are_expanded_before_precheck() {
 }
 
 test_missing_cfbestip_country_is_optional() {
+  grep -Fq 'CFBESTIP_BASE_URL="${CFBESTIP_BASE_URL:-}"' "$ROOT_DIR/scripts/linux/invoke-cfopt-auto-push-linux.sh" \
+    || fail "cf-bestip must require an explicit URL"
   grep -q 'curl .*|| curl_status=\$?' "$ROOT_DIR/scripts/linux/invoke-cfopt-auto-push-linux.sh" \
     || fail "cf-bestip fetch must capture curl failures instead of exiting under set -e"
   grep -q 'Optional cf-bestip source unavailable' "$ROOT_DIR/scripts/linux/invoke-cfopt-auto-push-linux.sh" \

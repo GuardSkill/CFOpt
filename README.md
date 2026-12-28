@@ -102,13 +102,7 @@ CFOpt/
 https://zip.cm.edu.kg/ip.zip
 ```
 
-额外候选来源默认开启：
-
-```text
-https://zoroaaa.github.io/cf-bestip/ip_*.txt
-```
-
-`cf-bestip` 会按地区提供候选，例如 `ip_HK.txt`、`ip_JP.txt`、`ip_SG.txt`、`ip_US.txt`。脚本会按当前端口筛选 `IP:端口#地区-score`，再交给本地 CFST 实测。
+已停用长期返回 403 的移动候选源和停止更新的 zoroaaa 地区榜。仍支持自定义兼容的地区列表，Linux 设置 `CFBESTIP_BASE_URL`，Windows 传入 `-CfBestIpBaseUrl`。留空时跳过此来源。
 
 默认还会从 `https://ip.164746.xyz/ipTop10.html` 获取由 `cf-speed-dns` 预筛的 Top 10 候选。该来源只加入 `443` 端口的 `JP` 重点范围，进入本地 TCP 粗筛和 CFST 后才可能发布，来源标记为 `ip164746`。Windows 可用 `-EnableIp164746:$false` 关闭，Linux 可用 `ENABLE_IP164746=0` 关闭；URL、数量和归属范围可分别通过 `Ip164746Url` / `IP164746_URL`、`Ip164746Limit` / `IP164746_LIMIT`、`Ip164746Country` / `IP164746_COUNTRY` 覆盖。
 
@@ -116,13 +110,13 @@ https://zoroaaa.github.io/cf-bestip/ip_*.txt
 
 默认还会在每次运行时动态下载 [`cmliu/CF-Pages-BestCF`](https://github.com/cmliu/CF-Pages-BestCF) 的 `cf_domains.txt`，不会把域名清单固化在仓库。脚本先用域名自身的 `/cdn-cgi/trace` 做 HTTPing：首次请求确认客户端、Colo 和国家，随后串行请求 3 次并取最低延迟；按「国家、跨全部端口」选延迟 Top 5。域名工作项会排在 IP 工作项前进入同源 `/ip.json` 与 `/__down` 下载复测，最终域名和 IP 在同一国家共同竞争最多 20、保底 15 个名额。Windows 可用 `EnableDomainCandidatePool`、`DomainCandidateUrl`、`DomainCandidateTopPerCountry` 等参数调整；Linux 对应 `ENABLE_DOMAIN_CANDIDATE_POOL`、`DOMAIN_CANDIDATE_URL`、`DOMAIN_CANDIDATE_TOP_PER_COUNTRY`。
 
-Windows 和 Linux 流程都会对所有地区进行独立热前缀挖掘：从上一轮优胜节点、`cf-bestip`、`gslege` 和 `ip164746` 种子中，按“地区+端口”学习活跃 `/24`；每池最多使用 4 个前缀，每个前缀按日期轮换生成 4 个新地址，再进入本机 TCP 粗筛和 CFST。它不是重复使用成品 IP，而是在优胜网段内持续探索新地址，来源标记为 `hot-mine`。Windows 使用 `EnableHotPrefixMining` 等参数，Linux 使用对应的 `ENABLE_HOT_PREFIX_MINING`、`HOT_PREFIX_SAMPLES` 和 `HOT_PREFIX_MAX_PREFIXES_PER_COUNTRY_PORT` 环境变量。
+Windows 和 Linux 流程都会对所有地区进行独立热前缀挖掘：从上一轮优胜节点、`gslege` 和 `ip164746` 种子中，按“地区+端口”学习活跃 `/24`；每池最多使用 4 个前缀，每个前缀按日期轮换生成 4 个新地址，再进入本机 TCP 粗筛和 CFST。它不是重复使用成品 IP，而是在优胜网段内持续探索新地址，来源标记为 `hot-mine`。Windows 使用 `EnableHotPrefixMining` 等参数，Linux 使用对应的 `ENABLE_HOT_PREFIX_MINING`、`HOT_PREFIX_SAMPLES` 和 `HOT_PREFIX_MAX_PREFIXES_PER_COUNTRY_PORT` 环境变量。
 
 Windows 和 Linux 流程还会从电信入口候选段分层抽样，默认包括 `104.16.0.0/13`、`104.24.0.0/14`、`172.64.0.0/13` 以及 WARP/Tunnel/合作段中指定的 `/24`。每段默认轮换抽取 32 个 IPv4，并在 `443/2053/2083/2087/2096/8443` 每个已配置端口测试一次；不按 focus 重复，来源为 `ct-pool`。这只验证其作为 CF TLS/下载入口的实际表现，不启用 IPv6 或 7844 专用协议测试。通过 `EnableCtEntryPool`、`CtEntryCidrs` 和 `CtEntrySamplesPerCidr` 配置。
 
-Windows 的 `CandidatePoolMode=adaptive` 与 Linux 的 `CANDIDATE_POOL_MODE=adaptive` 默认启用：地区工作项优先使用 `cf-bestip + gslege + ip164746 + hot-mine`，历史节点由独立任务全量复测；当某个地区/端口不足 20 个候选时自动用 `ip.zip` 补齐，避免冷门地区断档。`hybrid` 保留全部新候选来源，`legacy` 用于回归对照。成都 443 等量 A/B（各 320 个输入、各下载测试 40 个）中，旧池没有节点达到 5 MB/s，自适应池有 11 个达到 5 MB/s，最高 NRT 127.61 MB/s、SIN 38.46 MB/s。
+Windows 的 `CandidatePoolMode=adaptive` 与 Linux 的 `CANDIDATE_POOL_MODE=adaptive` 默认启用：地区工作项优先使用 `gslege + ip164746 + hot-mine`，历史节点由独立任务全量复测；当某个地区/端口不足 20 个候选时自动用 `ip.zip` 补齐，避免冷门地区断档。`hybrid` 保留全部新候选来源，`legacy` 用于回归对照。成都 443 等量 A/B（各 320 个输入、各下载测试 40 个）中，旧池没有节点达到 5 MB/s，自适应池有 11 个达到 5 MB/s，最高 NRT 127.61 MB/s、SIN 38.46 MB/s。
 
-无国家标签的补充源包括 [CMLiu 移动优选 IPv4](https://cf.090227.xyz/cmcc)、[RIPEstat AS13335](https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS13335) 和 [RIPEstat AS209242](https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS209242)。先从各 ASN 均匀抽样最多 96 个 IPv4 前缀、每日轮换地址并做 TCP 粗筛；然后 `scripts/channel_latency_pool.py` 对新旧渠道分别用 CFST 只测延迟，新渠道使用 HTTPing 请求 BestCF `/ip.json` 获取数据中心码来归国，旧渠道保留原有国家来源信息。按「渠道 × 国家」跨所有端口统一选择延迟前 20 个，加入相应国家的工作项；无法识别国家的新节点不会发布。第二阶段 CFST 只测 TCP 延迟和丢包，再由 `scripts/bestcf_probe.py` 对每个工作项延迟前 15 个请求同一候选域名的 `/ip.json` 与 `/__down`，确认最终 Colo/国家并测量下载速度。历史已发布节点仍会全部复测。Windows 可设置 `GenericPoolMaxPrefixes`、`GenericPoolTopPerSource`（TCP 粗筛上限）、`ChannelLatencyTopPerCountry`；Linux 对应 `GENERIC_POOL_MAX_PREFIXES`、`GENERIC_POOL_TOP_PER_SOURCE`、`CHANNEL_LATENCY_TOP_PER_COUNTRY`。Windows 需要 `python` 命令可用，Linux 需要 `python3`。
+无国家标签的补充源包括 CleanIP、VVHan、[RIPEstat AS13335](https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS13335) 和 [RIPEstat AS209242](https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS209242)。先从各 ASN 均匀抽样最多 96 个 IPv4 前缀、每日轮换地址并做 TCP 粗筛；然后 `scripts/channel_latency_pool.py` 对新旧渠道分别用 CFST 只测延迟，新渠道使用 HTTPing 请求 BestCF `/ip.json` 获取数据中心码来归国，旧渠道保留原有国家来源信息。按「渠道 × 国家」跨所有端口统一选择延迟前 20 个，加入相应国家的工作项；无法识别国家的新节点不会发布。第二阶段 CFST 只测 TCP 延迟和丢包，再由 `scripts/bestcf_probe.py` 对每个工作项延迟前 15 个请求同一候选域名的 `/ip.json` 与 `/__down`，确认最终 Colo/国家并测量下载速度。历史已发布节点仍会全部复测。Windows 可设置 `GenericPoolMaxPrefixes`、`GenericPoolTopPerSource`（TCP 粗筛上限）、`ChannelLatencyTopPerCountry`；Linux 对应 `GENERIC_POOL_MAX_PREFIXES`、`GENERIC_POOL_TOP_PER_SOURCE`、`CHANNEL_LATENCY_TOP_PER_COUNTRY`。Windows 需要 `python` 命令可用，Linux 需要 `python3`。
 
 最终地区以同一候选 `/ip.json` 返回的 Cloudflare Colo 为准，例如 `NRT/KIX→JP`、`SIN→SG`、`HKG→HK`、`ICN→KR`、`FRA/TXL→DE`、`LHR→GB`、`AMS→NL`、`LAX/SJC/SEA→US`。上一轮节点也按 Colo 重新归类后参与热前缀学习和发布保护，避免把 `SIN` 节点沿用为 `JP/GB`。DE、HK、KR 默认分别使用 3、2、3 倍热前缀探索预算，Windows 可通过 `HotPrefixCountryMultipliers`、Linux 可通过 `HOT_PREFIX_COUNTRY_MULTIPLIERS` 调整。
 
@@ -203,7 +197,7 @@ Windows / 成都测速：
 
 ```text
 🇭🇰 HK [成都测速#01 ip.zip]
-🇭🇰 HK [成都测速#02 cf-bestip]
+🇭🇰 HK [成都测速#02 gslege]
 🇭🇰 HK [成都测速#03 vps789]
 ```
 
@@ -211,13 +205,13 @@ Linux / 北京测速：
 
 ```text
 🇭🇰 HK [北京测速#01 ip.zip]
-🇯🇵 JP [北京测速#01 cf-bestip]
+🇯🇵 JP [北京测速#01 gslege]
 ```
 
 来源可能是：
 
 - `ip.zip`
-- `cf-bestip`
+- `cf-bestip`（仅自定义源）
 - `vps789`
 - `previous`：从上一轮已发布 CSV 带回并复测的旧节点。
 - `unknown`：历史数据或异常情况下无法识别来源。
@@ -326,8 +320,8 @@ GITHUB_TOKEN_CFOPT="你的 GitHub token" AUTORUN_BACKEND=cron bash -c "$(curl -f
 - [`XIU2/CloudflareSpeedTest`](https://github.com/XIU2/CloudflareSpeedTest)：CF IP 的 TCP 延迟、丢包与基础测速执行器。
 - [`cmliu/CF-Pages-BestCF`](https://github.com/cmliu/CF-Pages-BestCF)：动态 CF 官方域名清单，以及 `/cdn-cgi/trace` 首次确认、3 次 HTTPing 取最低延迟的域名筛选思路。
 - [`PoemMisty/CFData-WEB`](https://github.com/PoemMisty/CFData-WEB)：TCPing/HTTP TTFB 分层、HTTPing 3 次采样、响应头后开始窗口计速、准确测速使用单下载线程的做法。
-- [`zoroaaa/cf-bestip`](https://github.com/zoroaaa/cf-bestip)、[`gslege/CloudflareIP`](https://github.com/gslege/CloudflareIP)、[`ZhiXuanWang/cf-speed-dns`](https://github.com/ZhiXuanWang/cf-speed-dns)：地区种子与预筛候选来源；所有结果仍由本机重新验证。
-- CMLiu 的 BestCF/Edge Tunnel 接口与 `cf.090227.xyz`：同源 `/ip.json`、`/__down`、移动候选及 ProxyIP 数据源。`zip.cm.edu.kg`、RIPEstat AS13335/AS209242 与 vps789 作为其他候选数据源。
+- [`gslege/CloudflareIP`](https://github.com/gslege/CloudflareIP)、[`ZhiXuanWang/cf-speed-dns`](https://github.com/ZhiXuanWang/cf-speed-dns)：地区种子与预筛候选来源；所有结果仍由本机重新验证。
+- CMLiu 的 BestCF/Edge Tunnel 接口：同源 `/ip.json`、`/__down`及 ProxyIP 数据源。`zip.cm.edu.kg`、RIPEstat AS13335/AS209242 与 vps789 作为其他候选数据源。
 
 默认重点测速范围（focus scope）是 `SG,HK,TW,JP,KR,US,DE,GB`；其中 US 与 TW 会作为独立重点范围测速。脚本先按国家和 IP 去重并保留本轮速度最高的测量，再执行国家下限。新旧节点一视同仁。最终 CSV 的城市栏不再显示来源，而显示一位小数的下载速度，例如 `DE [CD#01 13.1MB/s]`。
 
@@ -400,11 +394,7 @@ Default source:
 https://zip.cm.edu.kg/ip.zip
 ```
 
-Extra source enabled by default:
-
-```text
-https://zoroaaa.github.io/cf-bestip/ip_*.txt
-```
+The retired mobile feed and stale zoroaaa country lists are no longer queried. Set `CFBESTIP_BASE_URL` on Linux or pass `-CfBestIpBaseUrl` on Windows to use a compatible custom feed. An empty URL skips this source.
 
 The runners also fetch the pre-ranked Top 10 list from `https://ip.164746.xyz/ipTop10.html`. These candidates are injected only into the `JP` focus scope on port `443`, tagged as `ip164746`, and must still pass the local TCP precheck and CFST benchmark. Disable the source with `-EnableIp164746:$false` on Windows or `ENABLE_IP164746=0` on Linux. The URL, limit, and assigned focus country are configurable through `Ip164746Url` / `IP164746_URL`, `Ip164746Limit` / `IP164746_LIMIT`, and `Ip164746Country` / `IP164746_COUNTRY`.
 
@@ -450,12 +440,12 @@ The city column includes the country flag, region, location index, and source:
 
 ```text
 🇭🇰 HK [成都测速#01 ip.zip]
-🇭🇰 HK [成都测速#02 cf-bestip]
+🇭🇰 HK [成都测速#02 gslege]
 🇭🇰 HK [成都测速#03 vps789]
 🇭🇰 HK [成都测速#04 previous]
 ```
 
-Possible sources are `ip.zip`, `cf-bestip`, `ip164746`, `gslege`, `vps789`, `previous`, and `unknown`.
+Possible sources are `ip.zip`, `cf-bestip` (custom only), `ip164746`, `gslege`, `vps789`, `previous`, and `unknown`.
 
 ### Rolling Retest
 
@@ -527,4 +517,4 @@ The default outer CFST concurrency is one process (`MaxParallelCfst=1` / `MAX_PA
 
 ### Upstream projects and ideas
 
-CFOpt documents every incorporated source or measurement idea: `XIU2/CloudflareSpeedTest` supplies the base scanner; `cmliu/CF-Pages-BestCF` supplies the live domain list and three-sample trace HTTPing approach; `PoemMisty/CFData-WEB` inspired TCP/HTTP latency separation and post-header single-worker windowed downloads; `zoroaaa/cf-bestip`, `gslege/CloudflareIP`, `cf-speed-dns`, CMLiu BestCF/Edge Tunnel services, `zip.cm.edu.kg`, RIPEstat, and vps789 provide candidate data that CFOpt always re-tests locally.
+CFOpt documents every incorporated source or measurement idea: `XIU2/CloudflareSpeedTest` supplies the base scanner; `cmliu/CF-Pages-BestCF` supplies the live domain list and three-sample trace HTTPing approach; `PoemMisty/CFData-WEB` inspired TCP/HTTP latency separation and post-header single-worker windowed downloads; `gslege/CloudflareIP`, `cf-speed-dns`, CMLiu BestCF/Edge Tunnel services, `zip.cm.edu.kg`, RIPEstat, and vps789 provide candidate data that CFOpt always re-tests locally.

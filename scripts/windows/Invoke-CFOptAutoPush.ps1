@@ -56,7 +56,7 @@ param(
     [string]$CountryMinSpeedMBPerSec = "JP=10,US=2,KR=3,HK=2,DE=5,GB=3,SG=5",
     [string]$FocusCountries = "SG,HK,TW,JP,KR,US,DE,GB",
     [string]$TestLocationName = "",
-    [string]$CfBestIpBaseUrl = "https://zoroaaa.github.io/cf-bestip",
+    [string]$CfBestIpBaseUrl = "",
     [int]$CfBestIpPerCountryLimit = 400,
     [bool]$EnableIp164746 = $true,
     [string]$Ip164746Url = "https://ip.164746.xyz/ipTop10.html",
@@ -756,7 +756,7 @@ function Get-CfBestIpCountryFromTag {
 }
 
 function Get-CfBestIpCandidates {
-    if ($DisableCfBestIp) {
+    if ($DisableCfBestIp -or [string]::IsNullOrWhiteSpace($CfBestIpBaseUrl)) {
         Write-Log "cf-bestip candidate source disabled."
         return @()
     }

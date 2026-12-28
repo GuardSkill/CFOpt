@@ -252,6 +252,8 @@ try {
         throw "Unexpected cf-bestip URL: $Uri"
     }
     try {
+        if (@(Get-CfBestIpCandidates).Count -ne 0) { throw 'Default runner queried a retired feed' }
+        $script:CfBestIpBaseUrl = 'https://example.invalid/custom'
         $cfBestIpCandidates = @(Get-CfBestIpCandidates)
         $krCandidates = @($cfBestIpCandidates | Where-Object { $_.City -eq 'KR' })
         $jpCandidates = @($cfBestIpCandidates | Where-Object { $_.City -eq 'JP' })
@@ -261,6 +263,7 @@ try {
     }
     finally {
         Remove-Item Function:\Invoke-WebRequest
+        $script:CfBestIpBaseUrl = ''
         $script:Countries = $savedCountries
         $script:Ports = $savedPorts
     }
