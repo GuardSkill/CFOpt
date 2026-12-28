@@ -2086,7 +2086,7 @@ function Publish-FileToGitHub {
                 }
                 $existingSha = [string]$existing.sha
                 $metadataRead = $true
-                Write-Log "GitHub file exists. Upload will update existing file."
+                Write-Log "GitHub file exists. Checking content."
                 break
             }
             if ($curlExitCode -eq 0 -and $statusCode -eq "404") {
@@ -2113,6 +2113,10 @@ function Publish-FileToGitHub {
 
     $bytes = [System.IO.File]::ReadAllBytes($LocalPath)
     $content = [Convert]::ToBase64String($bytes)
+    if ($existingSha -and $existing.encoding -eq 'base64' -and ($existing.content -replace '\s', '') -ceq $content) {
+        Write-Log "Verified $UploadTargetPath unchanged. Skipping GitHub upload."
+        return
+    }
     $bodyMap = @{
         message = "Update $UploadTargetPath"
         content = $content
@@ -2210,14 +2214,15 @@ function New-ProxyipBestFile {
         return
     }
     if (-not (Test-Path -LiteralPath $ProxyipBestScript)) {
-        Write-Log "WARN: proxyip-best script not found: $ProxyipBestScript"
-        return
+        throw "proxyip-best script not found: $ProxyipBestScript"
     }
     Write-Log "Generating proxyip best list from $ProxyipBestSource"
-    & python $ProxyipBestScript --source $ProxyipBestSource --output $proxyipBestPath --countries $ProxyipBestCountries --limit $ProxyipBestLimit --country-limits $ProxyipBestCountryLimits --timeout $ProxyipBestTimeout --workers $ProxyipBestWorkers --checker-url $ProxyipBestCheckerUrl --checker-min-response-ratio $ProxyipBestCheckerMinResponseRatio --fallback-source $ProxyipBestFallbackSource --prefilter-timeout $ProxyipBestPrefilterTimeout --prefilter-multiplier $ProxyipBestPrefilterMultiplier
+    & python $ProxyipBestScript --min-entries 10 --source $ProxyipBestSource --output $proxyipBestPath --countries $ProxyipBestCountries --limit $ProxyipBestLimit --country-limits $ProxyipBestCountryLimits --timeout $ProxyipBestTimeout --workers $ProxyipBestWorkers --checker-url $ProxyipBestCheckerUrl --checker-min-response-ratio $ProxyipBestCheckerMinResponseRatio --fallback-source $ProxyipBestFallbackSource --prefilter-timeout $ProxyipBestPrefilterTimeout --prefilter-multiplier $ProxyipBestPrefilterMultiplier
     if ($LASTEXITCODE -ne 0) {
-        Write-Log "WARN: proxyip-best generation failed with exit code $LASTEXITCODE."
-        return
+        throw "proxyip-best generation failed with exit code $LASTEXITCODE."
+    }
+    if (!(Test-Path -LiteralPath $proxyipBestPath) -or (Get-Item -LiteralPath $proxyipBestPath).Length -eq 0) {
+        throw "ProxyIP generation returned no entries."
     }
     Write-Log "Generated proxyip best list: $proxyipBestPath"
 }
@@ -2343,13 +2348,12 @@ try {
     }
 
     Publish-ToGitHub
-    New-ProxyipBestFile
-    if ((Test-Path -LiteralPath $proxyipBestPath) -and (Get-Item -LiteralPath $proxyipBestPath).Length -gt 0) {
+    (Get-Date).ToString("o") | Set-Content -LiteralPath $stateFile -Encoding ASCII
+    Write-Log "CSV publication complete for $Owner/$Repo/$TargetPath."
+    if (-not $DisableProxyipBest) {
+        New-ProxyipBestFile
         Publish-FileToGitHub -LocalPath $proxyipBestPath -UploadTargetPath $ProxyipBestTargetPath
     }
-
-    (Get-Date).ToString("o") | Set-Content -LiteralPath $stateFile -Encoding ASCII
-    Write-Log "Completed successfully. Uploaded $csvPath to $Owner/$Repo/$TargetPath."
 }
 catch {
     Write-Log "ERROR: $($_.Exception.Message)"

@@ -50,6 +50,10 @@ OpenWrt 可在本地 `/etc/cfopt/runner.env` 配置 `CFOPT_EXPECTED_CITY`、`CFO
 - `proxyip-best.txt`：每日从 `https://zip.cm.edu.kg/all.txt` 拉取，先在 runner 做 TCP 粗筛，再通过 [`CF-Workers-CheckProxyIP`](https://github.com/cmliu/CF-Workers-CheckProxyIP) 的 Worker 检测接口分别访问 IPv4/IPv6 出口探针；只有 HTTP 200、JSON 含有效出口 IP 的候选才会按 Worker 侧连接延迟入选。默认每国 Top 10，HK 默认 Top 50，供 Edge Tunnel 订阅生成阶段继续筛选使用。
 
 ProxyIP 检测默认使用 `https://api.090227.xyz/check`，单阶段超时 3 秒、32 并发，并把每个输出名额的 TCP 延迟前 5 倍候选送到 Worker 精测。每个国家至少 50% 的请求必须返回兼容 JSON，否则视为检测服务不可用并保留仓库中该国家上一次发布的列表；回退列表不完整时生成失败且不替换现有输出。Linux 可用 `PROXYIP_BEST_CHECKER_URL`、`PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO`、`PROXYIP_BEST_FALLBACK_SOURCE`、`PROXYIP_BEST_TIMEOUT`、`PROXYIP_BEST_WORKERS`、`PROXYIP_BEST_PREFILTER_TIMEOUT`、`PROXYIP_BEST_PREFILTER_MULTIPLIER` 覆盖；Windows 对应匹配的 `ProxyipBest...` 参数。可把 checker URL 指向自行部署的兼容 `/check` 服务。
+
+主检测服务报 Snippets 不支持连接、响应比例不足或某地区无有效结果时，先尝试环境变量 `PROXYIP_BEST_BACKUP_CHECKER_URL` 指定的兼容 Worker，再按地区保留旧记录。备用地址默认留空。所有地区均回退、缺少必要的旧记录或合计不足 10 条时，发布脚本报错并保留旧文件。CSV 与 ProxyIP 内容不变时跳过 GitHub 写入。
+
+Linux 可用 `PROXYIP_ONLY=1 SKIP_UPLOAD=1 bash scripts/linux/invoke-cfopt-auto-push-linux.sh` 单独试跑，正式发布时去掉 `SKIP_UPLOAD=1`。OpenWrt 应通过原有入口 `PROXYIP_ONLY=1 SKIP_UPLOAD=1 /usr/bin/cfopt-openwrt-run` 保持直连环境和任务锁，可在 `/etc/cfopt/runner.env` 配置备用地址。工作目录下 `last-success.txt` 记录 CSV 成功时间，`last-proxyip-success.txt` 记录 ProxyIP 成功时间。
 - `CFOpt_Subconverter.ini`：Subconverter 配置。
 - `CFOpt_Subconverter_lite.ini`：精简版 Subconverter 配置。
 - `CFOpt_Subconverter_lite_cmliussss.ini`：面向 CMLiussss / `asdlokj1qpi233/subconverter` 后端的精简配置，`ruleset=` 数量控制在默认上限 64 以下。
@@ -369,6 +373,8 @@ See [Self-hosted runner deployment](docs/runner-deployment.md) for registration,
 - `proxyip-best.txt`: daily ProxyIP list selected from `https://zip.cm.edu.kg/all.txt`. A runner-side TCP prefilter is followed by [`CF-Workers-CheckProxyIP`](https://github.com/cmliu/CF-Workers-CheckProxyIP) Worker checks against IPv4 and IPv6 exit probes. Only HTTP 200 JSON responses containing a valid exit IP are ranked by Worker-side connection latency. Defaults to Top 10 per country, with HK expanded to Top 50 for downstream reachability filtering.
 
 ProxyIP checks default to `https://api.090227.xyz/check`, a 3-second per-stage timeout, 32 concurrent requests, and a Worker-check shortlist five times the requested output size. At least 50% of each country's requests must return compatible JSON; otherwise that country retains its previously published repository entries. An incomplete fallback aborts generation without replacing the existing output. Linux overrides include `PROXYIP_BEST_CHECKER_URL`, `PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO`, `PROXYIP_BEST_FALLBACK_SOURCE`, `PROXYIP_BEST_TIMEOUT`, `PROXYIP_BEST_WORKERS`, `PROXYIP_BEST_PREFILTER_TIMEOUT`, and `PROXYIP_BEST_PREFILTER_MULTIPLIER`; Windows uses matching `ProxyipBest...` parameters. The checker URL may point to a self-hosted compatible `/check` service.
+
+Set `PROXYIP_BEST_BACKUP_CHECKER_URL` to a compatible Worker to retry regions with no trusted results. No backup endpoint is configured by default. Runners block publication if all regions fall back, required fallback entries are missing, or fewer than 10 entries remain. Unchanged files skip GitHub writes. Linux supports `PROXYIP_ONLY=1 SKIP_UPLOAD=1` for a standalone dry run. The CSV and ProxyIP success markers are `last-success.txt` and `last-proxyip-success.txt` respectively.
 - `CFOpt_Subconverter.ini`: Subconverter config.
 - `CFOpt_Subconverter_lite.ini`: lite Subconverter config.
 - `CFOpt_Subconverter_lite_cmliussss.ini`: lite config for CMLiussss / `asdlokj1qpi233/subconverter` backends, keeping `ruleset=` entries under the default limit of 64.

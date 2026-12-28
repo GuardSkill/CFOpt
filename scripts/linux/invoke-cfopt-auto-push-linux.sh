@@ -1423,12 +1423,20 @@ PY
 
   local sha=""
   if [[ "$status" == "200" ]]; then
-    sha="$(python3 - "$meta_file" <<'PY'
-import json,sys
-print(json.load(open(sys.argv[1], encoding="utf-8"))["sha"])
+    sha="$(python3 - "$meta_file" "$local_path" <<'PY'
+import base64, json, sys
+from pathlib import Path
+meta = json.loads(Path(sys.argv[1]).read_bytes())
+if meta.get("encoding") == "base64" and base64.b64decode(meta["content"]) == Path(sys.argv[2]).read_bytes():
+    print("unchanged")
+else:
+    print(meta["sha"])
 PY
-)"
-    log "GitHub file exists. Upload will update existing file."
+)" || return 1
+    if [[ "$sha" == "unchanged" ]]; then
+      log "Verified $target_path unchanged. Skipping GitHub upload."
+      return 0
+    fi
   elif [[ "$status" == "404" ]]; then
     log "GitHub file was not found. Upload will create a new file."
   else
@@ -1539,15 +1547,15 @@ PY
 generate_proxyip_best() {
   if [[ "$DISABLE_PROXYIP_BEST" == "1" ]]; then
     log "proxyip-best generation disabled."
-    return 0
+    return 1
   fi
   if [[ ! -f "$PROXYIP_BEST_SCRIPT" ]]; then
-    log "WARN: proxyip-best script not found: $PROXYIP_BEST_SCRIPT"
-    return 0
+    log "ERROR: proxyip-best script not found: $PROXYIP_BEST_SCRIPT"
+    return 1
   fi
   log "Generating proxyip best list from $PROXYIP_BEST_SOURCE"
   if ! python3 "$PROXYIP_BEST_SCRIPT" \
-    --source "$PROXYIP_BEST_SOURCE" \
+    --min-entries 10 --source "$PROXYIP_BEST_SOURCE" \
     --output "$PROXYIP_BEST_PATH" \
     --countries "$PROXYIP_BEST_COUNTRIES" \
     --limit "$PROXYIP_BEST_LIMIT" \
@@ -1558,11 +1566,22 @@ generate_proxyip_best() {
     --checker-min-response-ratio "$PROXYIP_BEST_CHECKER_MIN_RESPONSE_RATIO" \
     --fallback-source "$PROXYIP_BEST_FALLBACK_SOURCE" \
     --prefilter-timeout "$PROXYIP_BEST_PREFILTER_TIMEOUT" \
-    --prefilter-multiplier "$PROXYIP_BEST_PREFILTER_MULTIPLIER"; then
-    log "WARN: proxyip-best generation failed."
-    return 0
+    --prefilter-multiplier "$PROXYIP_BEST_PREFILTER_MULTIPLIER" 2>&1 | tee -a "$LOG_FILE"; then
+    log "ERROR: proxyip-best generation failed."
+    return 1
   fi
   log "Generated proxyip best list: $PROXYIP_BEST_PATH"
+}
+
+refresh_proxyip_best() {
+  generate_proxyip_best || return 1
+  [[ -s "$PROXYIP_BEST_PATH" ]] || return 1
+  if [[ "$SKIP_UPLOAD" == "1" || "$DRY_RUN" == "1" ]]; then
+    log "ProxyIP upload skipped."
+    return 0
+  fi
+  publish_file_to_github "$PROXYIP_BEST_PATH" "$PROXYIP_BEST_TARGET_PATH" "Update $PROXYIP_BEST_TARGET_PATH" || return 1
+  date -Iseconds > "$WORK_DIR/last-proxyip-success.txt"
 }
 
 generate_domain_candidate_pool() {
@@ -1594,6 +1613,10 @@ generate_domain_candidate_pool() {
 main() {
   mkdir -p "$WORK_DIR"
   log "Starting CFOpt Linux auto push."
+  if [[ "${PROXYIP_ONLY:-0}" == "1" ]]; then
+    refresh_proxyip_best
+    return
+  fi
   should_run || exit 0
 
   if [[ ! -x "$CFST_PATH" && "$DRY_RUN" != "1" ]]; then
@@ -1747,12 +1770,11 @@ main() {
   fi
 
   publish_to_github
-  generate_proxyip_best
-  if [[ -s "$PROXYIP_BEST_PATH" ]]; then
-    publish_file_to_github "$PROXYIP_BEST_PATH" "$PROXYIP_BEST_TARGET_PATH" "Update $PROXYIP_BEST_TARGET_PATH"
-  fi
   date -Iseconds > "$STATE_FILE"
-  log "Completed successfully."
+  log "CSV publication completed successfully."
+  if [[ "$DISABLE_PROXYIP_BEST" != "1" ]]; then
+    refresh_proxyip_best
+  fi
 }
 
 if [[ "${CFOPT_SOURCE_ONLY:-0}" != "1" ]]; then

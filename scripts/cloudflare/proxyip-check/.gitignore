@@ -1,0 +1,5 @@
+_worker.js
+.wrangler/
+.dev.vars*
+.env*
+!gateway/_worker.js

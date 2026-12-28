@@ -13,6 +13,18 @@ SPEC.loader.exec_module(MODULE)
 
 
 class GenerateProxyipBestTests(unittest.TestCase):
+    def test_token_only_sent_to_exact_https_checker_without_redirects(self):
+        endpoint = "https://private.example/check"
+        with mock.patch.dict(MODULE.os.environ, {
+            "PROXYIP_BEST_AUTH_URL": endpoint, "PROXYIP_BEST_AUTH_TOKEN": "test-key",
+        }), mock.patch.object(MODULE, "direct_urlopen", side_effect=OSError) as opener:
+            for url in (endpoint, "https://backup.example/check", endpoint + "/other"):
+                MODULE.check_one("example.org", 1, url)
+                request = opener.call_args.args[0]
+                expected = "Bearer test-key" if url == endpoint else None
+                self.assertEqual(request.get_header("Authorization"), expected)
+                self.assertNotIn("Authorization", request.headers)
+
     def test_accepts_successful_worker_probe_with_real_exit_ip(self):
         payload = {
             "success": True,
@@ -57,32 +69,53 @@ class GenerateProxyipBestTests(unittest.TestCase):
         self.assertEqual(ranked, ["fast.example:443"])
         self.assertEqual((attempted, responses), (2, 2))
 
-    def test_main_retains_previous_country_when_checker_is_unavailable(self):
+    def test_snippets_error_is_not_a_candidate_failure(self):
+        with mock.patch.object(MODULE, "direct_urlopen") as opener:
+            response = opener.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = (
+                b'{"success":false,"probe_results":{"ipv4":{"ok":false,'
+                b'"error":"connect() is not available in Snippets"}}}'
+            )
+            with self.assertRaises(MODULE.CheckerUnavailable):
+                MODULE.check_one("example.org", 1, MODULE.DEFAULT_CHECKER_URL)
+
+    def run_generation(self, results, *extra):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "proxyip-best.txt"
-            argv = [
-                "generate_proxyip_best.py",
-                "--source",
-                "fresh",
-                "--fallback-source",
-                "previous",
-                "--output",
-                str(output),
-                "--countries",
-                "SG",
-                "--limit",
-                "1",
-            ]
-            texts = {
-                "fresh": "192.0.2.1:443#SG\n",
-                "previous": "198.51.100.8:8443#SG\n",
-            }
+            output.write_text("old#SG\nold2#HK\n", encoding="utf-8")
+            argv = ["generate", "--source", str(output), "--fallback-source", str(output),
+                    "--output", str(output), "--countries", "SG,HK", "--backup-checker-url", "", *extra]
             with mock.patch.object(sys, "argv", argv), mock.patch.object(
-                MODULE, "load_text", side_effect=lambda source: texts[source]
-            ), mock.patch.object(MODULE, "rank_pool", return_value=([], 5, 0)):
-                MODULE.main()
+                MODULE, "rank_pool", side_effect=results
+            ) as rank:
+                try:
+                    MODULE.main()
+                except RuntimeError:
+                    self.assertEqual(output.read_text(encoding="utf-8"), "old#SG\nold2#HK\n")
+                    raise
+            return output.read_text(encoding="utf-8"), rank.call_args_list
 
-            self.assertEqual(output.read_text(encoding="utf-8"), "198.51.100.8:8443#SG\n")
+    def test_empty_country_retains_previous_entries(self):
+        output, _ = self.run_generation([([], 5, 5), (["fresh"], 2, 2)])
+        self.assertEqual(output, "old#SG\nfresh#HK\n")
+
+    def test_outage_skips_primary_for_remaining_countries(self):
+        output, calls = self.run_generation(
+            [MODULE.CheckerUnavailable(), (["one"], 1, 1), (["two"], 1, 1)],
+            "--backup-checker-url", "https://backup.example/check",
+        )
+        self.assertEqual(output, "one#SG\ntwo#HK\n")
+        self.assertEqual([call.args[4] for call in calls], [
+            MODULE.DEFAULT_CHECKER_URL, "https://backup.example/check", "https://backup.example/check"
+        ])
+
+    def test_all_retained_or_too_few_never_replaces_output(self):
+        for responses in (0, 5):
+            with self.assertRaisesRegex(RuntimeError, "fresh=0"):
+                self.run_generation([([], 5, responses)] * 2)
+        with self.assertRaisesRegex(RuntimeError, "minimum=10"):
+            self.run_generation([(["new"], 1, 1)] * 2, "--min-entries", "10")
 
     def test_main_preserves_output_when_required_fallback_is_missing(self):
         with tempfile.TemporaryDirectory() as directory:

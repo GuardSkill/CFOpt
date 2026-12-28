@@ -4,6 +4,7 @@ import concurrent.futures
 import ipaddress
 import json
 import math
+import os
 import socket
 import sys
 import time
@@ -86,12 +87,12 @@ def prefilter_pool(addresses, limit, timeout, workers):
     with concurrent.futures.ThreadPoolExecutor(max_workers=worker_count) as executor:
         results = list(executor.map(lambda item: tcp_probe_one(item, timeout), addresses))
     reachable = [item for item in results if item[0] != float("inf")]
-    ranked = sorted(reachable, key=lambda item: (item[0], addresses.index(item[1])))
+    ranked = sorted(reachable, key=lambda item: item[0])
     return [address for _latency, address in ranked[:limit]]
 
 
 def valid_exit_ip(probe):
-    if not isinstance(probe, dict) or not probe.get("ok"):
+    if not isinstance(probe, dict) or probe.get("ok") is not True:
         return False
     exit_data = probe.get("exit")
     if not isinstance(exit_data, dict):
@@ -105,7 +106,7 @@ def valid_exit_ip(probe):
 
 
 def parse_checker_result(payload):
-    if not isinstance(payload, dict) or not payload.get("success"):
+    if not isinstance(payload, dict) or payload.get("success") is not True:
         return None
     probes = payload.get("probe_results")
     if not isinstance(probes, dict) or not any(valid_exit_ip(probe) for probe in probes.values()):
@@ -124,11 +125,19 @@ def checker_request_url(checker_url, address, timeout):
     return urlunparse(parsed._replace(query=urlencode(query)))
 
 
+class CheckerUnavailable(RuntimeError):
+    pass
+
+
 def check_one(address, timeout, checker_url):
     request = urllib.request.Request(
         checker_request_url(checker_url, address, timeout),
         headers={"Accept": "application/json", "User-Agent": "CFOptProxyipBest/2.0"},
     )
+    # Never send the private Worker's credential to a backup checker or redirect.
+    if checker_url == os.getenv("PROXYIP_BEST_AUTH_URL") and checker_url.startswith("https://"):
+        token = os.environ["PROXYIP_BEST_AUTH_TOKEN"]
+        request.add_unredirected_header("Authorization", "Bearer " + token)
     # The reference checker applies the timeout separately to TCP, TLS, and
     # HTTP. Allow enough wall time for those stages plus the HTTP round trip.
     request_timeout = max(5.0, timeout * 4 + 2)
@@ -137,11 +146,18 @@ def check_one(address, timeout, checker_url):
             if response.status != 200:
                 return float("inf"), address, False
             payload = json.loads(response.read().decode("utf-8"))
-        checker_responded = isinstance(payload, dict) and isinstance(payload.get("success"), bool)
+        probes = payload.get("probe_results") if isinstance(payload, dict) else None
+        if isinstance(probes, dict) and probes and all(
+            isinstance(p, dict) and "connect() is not available in Snippets" in str(p.get("error"))
+            for p in probes.values()
+        ):
+            raise CheckerUnavailable("connect() is not available in Snippets")
         latency = parse_checker_result(payload)
         if latency is not None:
-            return latency, address, checker_responded
-        return float("inf"), address, checker_responded
+            return latency, address, True
+        recognized = (isinstance(probes, dict) and payload.get("success") is False
+                      and any(isinstance(p, dict) and p.get("ok") is False for p in probes.values()))
+        return float("inf"), address, recognized
     except (OSError, UnicodeError, json.JSONDecodeError):
         pass
     return float("inf"), address, False
@@ -197,6 +213,8 @@ def main():
     parser.add_argument("--country-limits", default="", help="Comma-separated COUNTRY=LIMIT overrides, for example HK=50.")
     parser.add_argument("--timeout", type=float, default=3.0, help="Per TCP/TLS/HTTP stage timeout used by the Worker checker.")
     parser.add_argument("--workers", type=int, default=32)
+    parser.add_argument("--backup-checker-url", default=os.getenv("PROXYIP_BEST_BACKUP_CHECKER_URL", ""))
+    parser.add_argument("--min-entries", type=int, default=1)
     parser.add_argument("--checker-url", default=DEFAULT_CHECKER_URL, help="CF-Workers-CheckProxyIP compatible /check endpoint.")
     parser.add_argument("--checker-min-response-ratio", type=float, default=0.5, help="Minimum recognized checker response ratio before fresh results are trusted.")
     parser.add_argument("--fallback-source", default="", help="Previously published list retained per country when the checker is unavailable.")
@@ -204,6 +222,8 @@ def main():
     parser.add_argument("--prefilter-multiplier", type=int, default=5, help="Number of TCP-reachable candidates sent to the checker per output slot.")
     args = parser.parse_args()
 
+    if args.limit < 1 or args.min_entries < 1:
+        parser.error("limits must be positive")
     if args.timeout <= 0 or args.prefilter_timeout <= 0 or args.workers < 1 or args.prefilter_multiplier < 1:
         parser.error("timeouts, workers, and prefilter multiplier must be positive")
     if not 0 < args.checker_min_response_ratio <= 1:
@@ -214,41 +234,37 @@ def main():
     pools = parse_source(load_text(args.source), countries)
     fallback_pools = parse_source(load_text(args.fallback_source), countries) if args.fallback_source else {}
     lines = []
-    missing_fallback = []
+    fresh = 0
+    checkers = {"primary": args.checker_url}
+    if args.backup_checker_url and args.backup_checker_url != args.checker_url:
+        checkers["backup"] = args.backup_checker_url
     for country in countries:
         country_limit = country_limits.get(country, args.limit)
-        ranked, attempted, responses = rank_pool(
-            pools.get(country, []),
-            max(1, country_limit),
-            args.timeout,
-            args.workers,
-            args.checker_url,
-            args.prefilter_timeout,
-            args.prefilter_multiplier,
-        )
-        if not checker_is_healthy(attempted, responses, args.checker_min_response_ratio):
-            fallback = fallback_pools.get(country, [])[: max(1, country_limit)]
-            if fallback:
-                ranked = fallback
-                print(
-                    f"WARN: checker unavailable for {country}: recognized={responses}/{attempted}; "
-                    f"retaining {len(fallback)} previously published candidates.",
-                    file=sys.stderr,
+        for name, url in list(checkers.items()):
+            try:
+                ranked, attempted, responses = rank_pool(
+                    pools[country], country_limit, args.timeout, args.workers, url,
+                    args.prefilter_timeout, args.prefilter_multiplier,
                 )
-            else:
-                missing_fallback.append(country)
-                print(
-                    f"WARN: checker unavailable for {country}: recognized={responses}/{attempted}; "
-                    "no fallback candidates are available.",
-                    file=sys.stderr,
-                )
-        for address in ranked:
-            lines.append(f"{address}#{country}")
+            except CheckerUnavailable as exc:
+                print(f"WARN: disabling {name} checker for this run: {exc}", file=sys.stderr)
+                del checkers[name]
+                continue
+            print(f"{country} {name}: source={len(pools[country])} recognized={responses}/{attempted} "
+                  f"selected={len(ranked)}", file=sys.stderr)
+            if ranked and checker_is_healthy(attempted, responses, args.checker_min_response_ratio):
+                fresh += len(ranked)
+                break
+        else:
+            ranked = fallback_pools.get(country, [])[:country_limit]
+            if args.fallback_source and not ranked:
+                raise RuntimeError(f"No usable results or fallback for {country}")
+            print(f"WARN: {country} no trusted results, retained={len(ranked)}", file=sys.stderr)
+        lines.extend(f"{address}#{country}" for address in ranked)
 
-    if args.fallback_source and missing_fallback:
-        raise RuntimeError(
-            "checker unavailable and fallback list is missing countries: " + ",".join(missing_fallback)
-        )
+    if not fresh or len(lines) < args.min_entries:
+        raise RuntimeError(f"ProxyIP publication blocked: fresh={fresh}, total={len(lines)}, minimum={args.min_entries}")
+    print(f"ProxyIP fresh={fresh} retained={len(lines) - fresh}", file=sys.stderr)
 
     # Keep the published list stable across Linux and Windows runners.
     output_path = Path(args.output)

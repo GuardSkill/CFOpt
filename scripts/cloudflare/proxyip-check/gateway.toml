@@ -1,0 +1,8 @@
+name = "cfopt-check-gateway-497291093"
+pages_build_output_dir = "./gateway"
+compatibility_date = "2026-06-01"
+
+[[services]]
+binding = "CHECKER"
+service = "cfopt-proxyip-check"
+environment = "production"

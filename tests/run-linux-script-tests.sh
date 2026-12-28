@@ -830,6 +830,28 @@ PY
     || fail "Skipped empty TCP precheck work item should be logged"
 }
 
+test_publication_skips_unchanged_and_stale_files() (
+  export CFOPT_SOURCE_ONLY=1 GITHUB_TOKEN_CFOPT=mock
+  WORK_DIR="$(mktemp -d)"
+  source "$ROOT_DIR/scripts/linux/invoke-cfopt-auto-push-linux.sh"
+  curl() {
+    [[ "$*" == *'?ref='* ]] || exit 33
+    echo '{"encoding":"base64","content":"YWJj","sha":"mock"}' > "$WORK_DIR/github-meta.json"
+    echo 200
+  }
+  printf abc > "$CSV_PATH"
+  publish_file_to_github "$CSV_PATH" test.csv test
+  grep -q unchanged "$LOG_FILE" || fail "unchanged CSV was not recognized"
+  printf stale > "$PROXYIP_BEST_PATH"
+  DISABLE_PROXYIP_BEST=1
+  if refresh_proxyip_best; then fail "disabled generation published stale data"; fi
+  DISABLE_PROXYIP_BEST=0
+  PROXYIP_BEST_SCRIPT="$WORK_DIR/fail.py"
+  echo "raise SystemExit(1)" > "$PROXYIP_BEST_SCRIPT"
+  if refresh_proxyip_best; then fail "failed generation published stale data"; fi
+  [[ ! -f "$WORK_DIR/last-proxyip-success.txt" ]] || fail "unexpected success marker"
+)
+
 test_proxyip_best_generator_ranks_candidates_by_worker_latency() {
   local tmp_dir source_txt output_txt ready_file cert_file key_file
   tmp_dir="$(mktemp -d)"
@@ -976,14 +998,17 @@ PY
 127.0.0.1:19083#SG
 TXT
 
-  python3 "$ROOT_DIR/scripts/generate_proxyip_best.py" \
+  if python3 "$ROOT_DIR/scripts/generate_proxyip_best.py" \
     --source "file://$source_txt" \
     --output "$output_txt" \
     --countries SG \
     --limit 1 \
     --timeout 0.5 \
     --workers 2 \
-    --checker-url http://127.0.0.1:19085/check
+    --checker-url http://127.0.0.1:19085/check; then
+    kill "$server_pid" 2>/dev/null || true
+    fail "empty ProxyIP generation must report failure"
+  fi
   kill "$server_pid" 2>/dev/null || true
 
   [[ ! -s "$output_txt" ]] || fail "proxyip best generator should reject a TCP-only candidate"
@@ -1533,6 +1558,7 @@ test_adaptive_pool_helper_generates_multiport_candidates
 test_linux_publication_rejects_all_zero_speeds
 test_linux_probe_profile_and_publication_gate
 test_linux_tcp_precheck_caps_new_candidates_and_keeps_previous
+test_publication_skips_unchanged_and_stale_files
 test_proxyip_best_generator_ranks_candidates_by_worker_latency
 test_proxyip_best_generator_rejects_tcp_only_candidates
 test_proxyip_best_generator_allows_country_specific_limits
