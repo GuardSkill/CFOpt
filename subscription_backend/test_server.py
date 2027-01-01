@@ -9,6 +9,72 @@ import server
 
 
 class BuilderTests(unittest.TestCase):
+    def test_console_forms_are_protected_and_standalone_nodes_survive_rendering(self):
+        config = dict(admin_password='example', subscription_token='test', node_uri='vless://test',
+                      hosts=[], sources=[], usage_url='', custom_subscription=dict(nodes=[],
+                      standalone_nodes=[dict(name='Test <node>', protocol='vless',
+                                             server='example.org', port=443, uuid='example')]))
+        with tempfile.TemporaryDirectory() as folder, patch.object(server,'ROOT',Path(folder)), \
+                patch.dict(server.os.environ, {'CFOPT_PROBE_BIN':'test'}):
+            page = server.custom_admin_page(config)
+            for marker in ('standalone-import-btn', 'export-standalone-0', 'standalone-node-add',
+                           'custom-node-add', 'value="probe"', 'Test &lt;node&gt;'):
+                self.assertIn(marker, page)
+            self.assertNotIn('Test <node>', page)
+            for rendered in (page,server.admin_page(config)):
+                self.assertEqual(rendered.count('<form '),rendered.count('name="csrf_token"'))
+                self.assertIn('id="diagnostics"', rendered)
+                self.assertIn('/admin.js',rendered)
+
+
+    def test_route_quality_is_local_fresh_and_diversified(self):
+        rows = [{'城市':'SG [PK#01]'}, {'城市':'TW [CD#01]'}]
+        with tempfile.TemporaryDirectory() as folder, patch.object(server,'ROOT',Path(folder)):
+            path = Path(folder)/'route-quality.json'
+            data = dict(timestamp=time.time(), rows=[
+                dict(server=f'1.1.1.{i+1}', country=cc, port=443, ms=500+i)
+                for i,cc in enumerate(['JP']*12+['KR']*9+['SG']*10)])
+            path.write_text(json.dumps(data))
+            self.assertEqual(server.quality_rows({'name':'CMCC_BJ'},rows),rows)
+            result = server.quality_rows({'name':'CTC_CD'},rows)
+            peak = [r['城市'][:2] for r in result if 'PK#' in r['城市']]
+            self.assertEqual(len(peak),10)
+            self.assertEqual(set(peak),{'JP','KR','SG'})
+            self.assertEqual(result[-1],rows[-1])
+            self.assertEqual(len(result),28)
+            data['timestamp'] -= 22000
+            path.write_text(json.dumps(data))
+            self.assertEqual(server.quality_rows({'name':'CTC_CD'},rows),rows)
+
+    def test_jp_ws_substitution_is_local_and_preserves_peak(self):
+        rows = [{'城市': 'JP [PK#01]'}, {'城市': 'JP [CD#01]', '下载速度(MB/s)': '23'}, {'城市': 'HK'}]
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)):
+            snapshot = Path(folder) / 'jp-ws.json'
+            data = dict(timestamp=time.time(),rows=[
+                dict(server=ip,port=443,region='NRT') for ip in
+                ('127.0.0.1','1.1.1.1','1.1.1.2','1.1.1.1','8.8.8.8')])
+            snapshot.write_text(json.dumps(data))
+            self.assertEqual(server.verified_jp({'name':'CMCC_BJ'}, rows), (rows, None))
+            result, status = server.verified_jp({'name':'CTC_CD'}, rows)
+            self.assertEqual(status['prefixes'], 2)
+            self.assertEqual(result[0], rows[0])
+            self.assertEqual(result[-1], rows[-1])
+            self.assertEqual([v['IP地址'] for v in result[1:-1]], ['1.1.1.1','8.8.8.8','1.1.1.2'])
+            data['timestamp'] -= 90000
+            snapshot.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                server.verified_jp({'name':'CTC_CD'}, rows)
+
+    def test_ws_chain_distributes_only_healthy_exits(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)), patch.object(
+                server, 'proxyip_pool',return_value=({'JP':['1.1.1.1:443','1.1.1.2:443','8.8.8.8:443']},False)):
+            (Path(folder)/'jp-exit-quarantine.json').write_text(json.dumps(
+                dict(until=time.time()+60, addresses=['1.1.1.2:443'])))
+            ordinary = [{'name':f'🇯🇵 JP [CD#{i} WS] [CTC_CD] #{i}', 'ws-opts':{'path':'/ws?ed=2560'}} for i in range(3)]
+            result, _ = server.add_chains({'proxyip_enabled':True},ordinary)
+            self.assertEqual([r['ws-opts']['path'] for r in result[1::2]],
+                ['/ws/proxyip='+v+':443?ed=2560' for v in ['1.1.1.1','8.8.8.8','1.1.1.1']])
+
     def test_random_ws_path_preserves_transport_parameters(self):
         suffix = '/ranking/out.html/proxyip=1.1.1.1:443,8.8.8.8:8443?ed=2560&x=1'
         paths = [server.random_ws_path(suffix) for _ in range(40)]
@@ -324,10 +390,60 @@ custom_proxy_group=Discord`select`[]DIRECT"""
         self.assertEqual(len({r['server'] for r in chosen}), 10)
         self.assertEqual(sum(r['peak'] for r in chosen), 5)
         self.assertTrue(all(not r.get('misses') for r in chosen))
+        faster = server.select_custom_ips(ranked[-7:] + ranked[:-7])
+        self.assertEqual(sum(r['peak'] for r in faster), 3)
+        self.assertEqual(len(faster), 10)
 
     def test_filter_slow_entries_keeps_regions_and_numbering(self):
         speeds = [('a','JP',v) for v in [0,1,3,2,0.2]] + [('b','JP',0), ('a','HK',0)]
-        self.assertEqual(server.filter_slow_entries(list(range(7)), speeds, 1), [1,2,3,5,6])
+        self.assertEqual(server.filter_slow_entries(list(range(7)), speeds, 1), [1,2,3,4])
+        speeds = [('a','JP',v/10) for v in range(11)] + [('b','JP',0.1)] + [('a','US',2)]*12
+        self.assertEqual(server.filter_slow_entries(list(range(24)), speeds, 1), list(range(3,24)))
+
+    def test_quality_ties_and_peak(self):
+        rows = [{'下载速度(MB/s)': .5, '平均延迟': i, '丢包率': int(i == 0)} for i in range(11)]
+        stats = []
+        chosen = server.filter_slow_entries(list(range(11)), [('a','JP',.5)]*10 + [('a','Peak',.5)], 1, rows, stats)
+        self.assertEqual(chosen, list(range(1,9))+[10])
+        self.assertEqual(stats[0]['dropped'], 2)
+
+    def test_weighted_final_hosts(self):
+        self.c['hosts'][0]['weight'] = 2
+        with patch.object(server, 'usage_json', return_value={}):
+            weights, dynamic = server.host_weights(self.c)
+        self.assertFalse(dynamic)
+        nodes = [{'ws-opts': {'headers': {}}} for _ in range(30)]
+        server.assign_hosts(nodes, weights)
+        self.assertEqual(sum(n['servername']=='a.example' for n in nodes), 20)
+        self.assertTrue(all(n['servername']==n['ws-opts']['headers']['Host'] for n in nodes))
+        self.c['hosts'][0]['weight'] = 100
+        data = {'hosts': {'a.example': dict(used=99, limit=100, updated_at=time.time())}}
+        with patch.object(server, 'usage_json', return_value=data):
+            server.assign_hosts(nodes, server.host_weights(self.c)[0])
+        self.assertTrue(all(n['servername']=='b.example' for n in nodes))
+
+    def test_hk_verified_before_limit(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(server,'ROOT',Path(folder)), patch.object(
+                server,'fetch',return_value=b'8.8.8.8:443#HK\n1.1.1.1:443#HK'):
+            c = dict(proxyip_per_country=1, hk_proxyip_good=['1.1.1.1:443'])
+            self.assertEqual(server.proxyip_pool(c)[0]['HK'], c['hk_proxyip_good'])
+            c['hk_proxyip_good'] = ['invalid']
+            self.assertEqual(server.proxyip_pool(c)[0]['HK'], ['8.8.8.8:443'])
+
+    def test_previous_only_after_two_successes(self):
+        source = dict(url='https://a.example')
+        header = 'IP地址,端口,TLS,城市,下载速度(MB/s),丢包率\n'
+        with tempfile.TemporaryDirectory() as folder, patch.object(server,'ROOT',Path(folder)), patch.dict(
+                server.os.environ, CFOPT_PROBE_BIN='test'), patch.object(server.threading,'Thread') as thread:
+            path = Path(folder) / ('csv-'+server.hashlib.sha256(source['url'].encode()).hexdigest()+'.previous')
+            path.write_text(header+'1.1.1.1,443,true,JP,5,0\n8.8.8.8,443,true,JP,4,0\n',encoding='utf8')
+            self.assertEqual(server.previous_entries(source, [], {}, 1), [])
+            args = thread.call_args.kwargs['args']
+            with patch.object(server,'measure_entries',return_value=[
+                    dict(r, misses=i, score=100) for i,r in enumerate(args[2])]):
+                server.recheck_previous(*args)
+            rows = server.previous_entries(source, [], {}, 1)
+            self.assertEqual([r['IP地址'] for r in rows], ['1.1.1.1'])
 
     def test_csv_cache_is_bounded_and_source_specific(self):
         data = 'IP地址,端口,TLS\n1.1.1.1,443,true\n'.encode()
@@ -356,6 +472,30 @@ custom_proxy_group=Discord`select`[]DIRECT"""
         self.assertEqual(server.channel_label(dict(new, exit_country='JP')), '🇯🇵JP · west')
         self.assertEqual(server.custom_proxy(dict(new, ws_host='ws.example.com'),
                          {'server': '1.1.1.1', 'port': 443}, 'test')['ws-opts']['headers']['Host'], 'ws.example.com')
+
+    def test_candidate_feed_regions_and_empty_vvhan(self):
+        now = int(time.time())
+        health = dict(generated=now, timestamps=dict(ips=now, cleanip=now), status={
+            'ips': dict(valid=2, refreshed=True),
+            'cleanip': dict(valid=1, refreshed=True),
+            'vvhan': dict(valid=0, refreshed=False),
+        })
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)):
+            root = Path(folder)
+            self.assertEqual(server.candidate_health(), {})
+            (root / 'candidate-health.json').write_text(json.dumps(health))
+            (root / 'custom-ip-candidates.json').write_text(json.dumps([
+                dict(server='1.1.1.1', port=443, region='SIN'),
+                dict(server='8.8.8.8', port=443, region='HKG'),
+                dict(server='127.0.0.1', port=443, region='NRT')]))
+            self.assertEqual([r['source'] for r in server.local_ip_candidates()], ['CFOpt-SIN','CFOpt-HKG'])
+            (root / 'public-custom-cleanip.txt').write_text('1.1.1.1:443\n')
+            with patch.object(server, 'fetch') as fetch:
+                rows, failed = server.public_custom_candidates()
+                fetch.assert_not_called()
+            self.assertEqual(failed, ['VVHan'])
+            self.assertEqual([r['server'] for r in rows], ['1.1.1.1'])
+            self.assertFalse(server.candidate_health()['feeds']['vvhan']['ok'])
 
     def test_custom_build_uses_stable_names_and_manual_groups(self):
         c = {'rule_template_url': 'https://rules.example/config.ini',

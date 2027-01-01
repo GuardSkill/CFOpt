@@ -125,6 +125,124 @@ def vvhan_ips(text, now):
         return []
 
 
+def ws_targets(profile):
+    # Read only public transport parameters into memory. Never emit them in the feed.
+    import subprocess
+
+    code = """
+      YAML.safe_load(File.read(ARGV[0]))['proxies'].each do |p|
+        next unless p['name'].include?(' JP ') && p['network']=='ws' && p['tls']
+        path=p.dig('ws-opts','path').to_s
+        next if path.include?('proxyip=') || path.match?(/[[:space:]]/)
+        puts [p['servername'],path,p['server']].join(' ')
+      end
+    """
+    raw = subprocess.check_output(
+        ["ruby", "-ryaml", "-e", code, profile], timeout=8, stderr=subprocess.DEVNULL
+    )
+    return [
+        (h, p, ip)
+        for h, p, ip in (s.split() for s in raw.decode().splitlines())
+        if domain(h) and p.startswith("/") and p.isascii()
+    ]
+
+
+def ws_check(item, allowed=("NRT", "KIX", "FUK")):
+    import base64
+
+    ip, port, host, path = item
+    try:
+        start = time.monotonic()
+        with socket.create_connection((ip, port), timeout=3) as sock, CTX.wrap_socket(
+            sock, server_hostname=host
+        ) as tls:
+            key = base64.b64encode(os.urandom(16)).decode()
+            tls.sendall(
+                (
+                    f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
+                    f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                ).encode()
+            )
+            res = http.client.HTTPResponse(tls)
+            res.begin()
+            colo = res.getheader("CF-Ray", "").split("-")[-1]
+            if (
+                res.status != 101
+                or res.getheader("Upgrade", "").lower() != "websocket"
+                or colo not in allowed
+            ):
+                return None
+            return dict(
+                server=ip,
+                port=port,
+                region=colo,
+                latency=round((time.monotonic() - start) * 1000),
+            )
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+
+
+def jp_entries(profile, out, now):
+    import csv
+
+    targets = ws_targets(profile)
+    if not targets:
+        return []
+    candidates = [
+        (r["server"], r["port"]) for r in out.get("jp_ws", {}).get("rows", [])
+    ]
+    candidates.extend((ip, 443) for _, _, ip in targets)
+    candidates.extend(
+        (r["server"], 443)
+        for r in out.get("ips", {}).get("rows", [])
+        if r.get("region") in ("NRT", "KIX", "FUK")
+    )
+    path = Path("/opt/cfopt-work/CloudflareSpeedTest.csv")
+    if path.exists():
+        with path.open(encoding="utf-8-sig") as f:
+            for r in csv.DictReader(f):
+                if (
+                    r.get("城市", "").startswith("JP ")
+                    and r.get("TLS", "").lower() == "true"
+                    and r.get("端口") in ("443", "2053", "2083", "2087", "2096", "8443")
+                ):
+                    candidates.append((r.get("IP地址", ""), int(r["端口"])))
+    # Rotate among the same public NRT candidates used for the custom feed.
+    candidates.extend(
+        (ip, 443)
+        for ip in rotate(
+            ["172.64.229." + str(i) for i in range(1, 255)], 18, now // 10800
+        )
+    )
+    unique = list(dict.fromkeys((ip, port) for ip, port in candidates if ipv4(ip)))[:96]
+    queries = [
+        (ip, port, *targets[(i + now // 1800) % len(targets)][:2])
+        for i, (ip, port) in enumerate(unique)
+    ]
+    with concurrent.futures.ThreadPoolExecutor(5) as pool:
+        good = [r for r in pool.map(ws_check, queries) if r]
+    return sorted(good, key=lambda r: r["latency"])[:40]
+
+
+def refresh_jp(out, status, now):
+    profile = os.environ.get("CFOPT_WS_PROFILE")
+    if not profile:
+        return
+    if now - out.get("jp_checked", 0) < 1700:
+        if "jp_ws" in out.get("status", {}):
+            status["jp_ws"] = out["status"]["jp_ws"]
+        return
+    try:
+        rows = jp_entries(profile, out, now)
+    except Exception as e:
+        print("JP WS probe failed", type(e).__name__, file=sys.stderr)
+        rows = []
+    out["jp_checked"] = now
+    status["jp_ws"] = dict(valid=len(rows), refreshed=bool(rows))
+    if rows:
+        out["jp_ws"] = dict(timestamp=now, rows=rows)
+
+
 def produce(path):
     now = int(time.time())
     try:
@@ -148,6 +266,17 @@ def produce(path):
     update("cleanip", clean, 5)
     vv = vvhan_ips(fetch(VVHAN), now)
     update("vvhan", vv, 1)
+    refresh_jp(out, status, now)
+    quality = Path('/opt/cfopt-work/route-quality.json')
+    if quality.exists():
+        try:
+            part = json.loads(quality.read_text())
+            if -120 <= now - part['timestamp'] <= 21600:
+                out['route_quality'] = dict(timestamp=part['timestamp'], rows=[
+                    {k:r[k] for k in ('server','port','country','ms')} for r in part['rows']
+                ])
+        except (ValueError, OSError, KeyError, TypeError):
+            pass
     if (
         all(
             now - old.get(k, {}).get("timestamp", 0) < 10500 for k in ("domains", "ips")
@@ -236,6 +365,8 @@ def consume(host, fingerprint, root):
 
 def install(data, root, now):
     for key, target, age in [
+        ("route_quality", "route-quality.json", 21600),
+        ("jp_ws", "jp-ws.json", 7200),
         ("ips", "custom-ip-candidates.json", 14400),
         ("domains", "custom-domain-candidates.json", 14400),
         ("cleanip", "public-custom-cleanip.txt", 1800),
@@ -251,7 +382,25 @@ def install(data, root, now):
         rows = part["rows"]
         if not rows:
             continue
-        if key in ("ips", "domains"):
+        if key == "route_quality":
+            if len(rows) > 256 or any(
+                not ipv4(r["server"])
+                or r["port"] not in (443, 2053, 2083, 2087, 2096, 8443)
+                or r["country"] not in ("JP","SG","KR","TW","HK","US","GB","DE")
+                or not 0 < r["ms"] <= 5200 for r in rows
+            ):
+                continue
+            atomic(path, part)
+        elif key == "jp_ws":
+            if len(rows) > 40 or any(
+                not ipv4(r["server"])
+                or r["port"] not in (443, 2053, 2083, 2087, 2096, 8443)
+                or r["region"] not in ("NRT", "KIX", "FUK")
+                for r in rows
+            ):
+                continue
+            atomic(path, part)
+        elif key in ("ips", "domains"):
             valid = ipv4 if key == "ips" else domain
             if any(not valid(v["server"]) or v["port"] != 443 for v in rows):
                 raise ValueError("Invalid candidate")

@@ -27,3 +27,15 @@ python3 refresh_custom_feeds.py consume "$ROUTER_HOST" "$CERT_SHA256" "$DATA_DIR
 同步任务每 10 分钟运行一次，建议比采集任务晚 3 分钟。它在发起 GET 前检查证书指纹，拒绝过期响应，按来源独立更新文件。同步状态写入 `candidate-health.json`，其中 `generated` 是采集时间，`timestamps` 是各列表最后成功刷新的时间。检查时应关注后者，单独查看文件修改时间无法判断候选是否更新。
 
 使用配套订阅后端时，新 IP 或域名文件会触发下一轮复测。正常时每小时复测一次，北京时间 19 点至午夜每 15 分钟复测一次。每个出口独立筛选 10 个 IP 和最多 5 个域名。自建直连节点不参加 CDN 排名。
+
+## 成都电信 EdgeTunnel 入口复测
+
+将 `route_quality.py` 与 `refresh_custom_feeds.py` 放在一起。路由器需要 Ruby、Python 3、Mihomo、已配置的直连网络命名空间和本机订阅文件。用实际的配置文件路径替换下例变量。
+
+```sh
+flock -n /tmp/cfopt-quality.lock ip netns exec cfopt python3 -B /opt/cfopt/route_quality.py "$CFOPT_WS_PROFILE"
+```
+
+建议在北京时间 17 至 23 点每小时执行一次，其他时段每三小时一次。任务从当前订阅、上轮结果、测速 CSV 和已有候选源中选取最多 512 个入口，检查 TLS、WebSocket 101 和 CF-Ray 机房。独立 Mihomo 通过普通 VLESS 节点请求 `https://www.gstatic.com/generate_204` 三次，单次超时 5.2 秒。三次均成功后以中位数和最慢一次的均值排序。这个测试不包含指定 ProxyIP 的额外路径，也不代表下载速度。
+
+采集程序仅把入口 IP、端口、地区和延迟写入公开列表的 `route_quality` 字段。NAS 同步为 `route-quality.json`。仅 CTC_CD 在生成新订阅时读取六小时内的结果。Peak 从多个地区取最多十条，并保留各自的地区分组。过期或样本不足时沿用原有订阅逻辑。客户端需要更新订阅才能获取新排名。
