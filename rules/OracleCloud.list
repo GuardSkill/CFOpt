@@ -1,0 +1,23 @@
+# Additional OCI service and realm suffixes. Common endpoints are inline in the INIs.
+# Realm reference: https://github.com/oracle/oci-python-sdk/blob/master/src/oci/regions_definitions.py
+DOMAIN-SUFFIX,oraclecloudapps.com
+DOMAIN-SUFFIX,oraclevcn.com
+DOMAIN-SUFFIX,ocir.eu
+DOMAIN-SUFFIX,oraclecloud.eu
+DOMAIN-SUFFIX,oraclegovcloud.com
+DOMAIN-SUFFIX,oraclegovcloud.uk
+DOMAIN-SUFFIX,oraclecloud8.com
+DOMAIN-SUFFIX,oraclecloud9.com
+DOMAIN-SUFFIX,oraclecloud10.com
+DOMAIN-SUFFIX,oraclecloud14.com
+DOMAIN-SUFFIX,oraclecloud15.com
+DOMAIN-SUFFIX,oraclecloud20.com
+DOMAIN-SUFFIX,oraclecloud21.com
+DOMAIN-SUFFIX,oraclecloud23.com
+DOMAIN-SUFFIX,oraclecloud24.com
+DOMAIN-SUFFIX,oraclecloud26.com
+DOMAIN-SUFFIX,oraclecloud29.com
+DOMAIN-SUFFIX,oraclecloud35.com
+DOMAIN-SUFFIX,oraclecloud42.com
+DOMAIN-SUFFIX,oraclecloud51.com
+DOMAIN-SUFFIX,oraclecloud52.com
