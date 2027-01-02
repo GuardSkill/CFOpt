@@ -234,6 +234,23 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(next(g for g in groups if g['name'] == 'Chain')['proxies'], ['REJECT'])
         self.assertEqual(empty, ['Chain'])
 
+    def test_cf_verify_manual_group_in_both_profiles(self):
+        settings = dict(rule_template_url='https://rules.example/verify', rule_cache_seconds=300)
+        ini = """[custom]
+ruleset=CF Verify,[]DOMAIN,challenges.cloudflare.com
+ruleset=CodeAgent,[]DOMAIN-SUFFIX,chatgpt.com
+ruleset=Proxy,[]FINAL
+custom_proxy_group=Proxy`select`.*
+custom_proxy_group=CodeAgent`select`.*
+custom_proxy_group=CF Verify`select`[]CodeAgent`[]Proxy`[]DIRECT"""
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'ROOT', Path(folder)), patch.object(server, 'fetch', return_value=ini.encode()):
+            for build in (server.custom_routing, server.remote_routing):
+                groups, rules, _ = build(settings, [dict(name='test')])
+                verify, = [g for g in groups if g['name'] == 'CF Verify']
+                self.assertEqual(verify['type'], 'select')
+                self.assertEqual(verify['proxies'], ['CodeAgent', 'Proxy', 'DIRECT'])
+                self.assertEqual(rules[:2], ['DOMAIN,challenges.cloudflare.com,CF Verify', 'DOMAIN-SUFFIX,chatgpt.com,CodeAgent'])
+
     def test_custom_only_excludes_social_and_game_policies(self):
         settings = {'rule_template_url': 'https://rules.example/a', 'rule_cache_seconds': 300}
         ini = """[custom]

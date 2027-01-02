@@ -2007,6 +2007,8 @@ def custom_routing(settings, nodes):
         if name in ('DIRECT', 'REJECT', 'Direct'):
             continue
         choices = (['DIRECT'] + names) if name.lower() == 'direct' else (names + ['DIRECT'])
+        if name == 'CF Verify':
+            choices = [p for p in ('CodeAgent', 'Proxy') if p in policies] + ['DIRECT']
         groups.append({'name': name, 'type': 'select', 'proxies': choices})
     # Rules may target Direct as a policy group in the source INI. Keep it a
     # selectable group as requested, with DIRECT as the safe default.
